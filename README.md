@@ -21,7 +21,7 @@ On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, o
 | Muse Glimmer 1.5 30B, Meta's own 4-bit weights | 13.2 | 10.2 | 1.6 with a file of 12.9 GB that fits the memory; 0.08 with the official file, which does not | [engine](engines/glimmer/) |
 | **Lemon Drop 30B 3-bit**, our rounding of Muse Glimmer 1.5 30B | 18.3 on short code questions | 12.0 | not measured | [model card](models/lemon-drop-30b-3bit/README.md) |
 | Qwen 3.8 27B in three values (Ternary Bonsai 2.5 by PrismML) | 14 to 16 in a story, 20 to 26 in code | 13.4 | 2.3 | [engine](engines/ternary/) |
-| Inkling 2 Mini in three values (T-Inkling2-Mini by TernaryNet) | 20 to 29 in a story, 27 to 35 in code | 20.2 | 5.2 to 5.5, another file | [engine](engines/ternary/) |
+| Inkling 2 Mini in three values (T-Inkling2-Mini by TernaryNet) | 20 to 29 in a story, 25 to 35 in code | 20.2 | 5.2 to 5.5, another file | [engine](engines/ternary/) |
 | BitNet b1.58 2B 4T (Microsoft) | 107.5 | not measured | 27.5 with the plain computation of this program, not llama.cpp | [engine](engines/bitnet/) |
 
 People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions and quality scores are in
@@ -98,7 +98,7 @@ or round small helper matrices.
 - One type of server measured in full. The numbers for other processors come from the same server with instructions switched off, or from made-up models of the right size on a Mac.
 - The server is shared, and its speed changes by a third between quiet and busy hours.
 - The benchmark scores marked as samples have ranges of 8 to 14 points each way.
-- Open: a further 3-bit set, coding tests of Qwen 3.8 with thinking, and Qwen 3.8 and the 3-bit set on a Mac. They will be added here.
+- Open: a further 3-bit set, coding tests of Qwen 3.8 with thinking, and the 3-bit set on a Mac. They will be added here.
 
 ## Licence and thanks
 

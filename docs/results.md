@@ -9,9 +9,9 @@ model writes, its reasoning included.
 |---|---:|---:|---|
 | Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | 1.57 in llama.cpp with a file of 12.9 GB that fits the memory; 0.08 with the official file, which does not [1] | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
 | Lemon Drop 30B 3-bit | **18.3** | not measured | first 20 tasks of HumanEval, prompts included |
-| Qwen 3.8 27B, ternary | **14 to 16** story, **20 to 26** code; 19.3 over 14 tasks with prompts | 2.3 and 2.3 in llama.cpp | sampled as the makers advise, quiet night hour |
+| Qwen 3.8 27B, ternary | **14 to 16** story, **20 to 26** code; 19.3 over 12 tasks with prompts | 2.3 and 2.3 in llama.cpp | sampled as the makers advise, quiet night hour |
 | the same, reading a text | **115 to 145** | 4 | |
-| Inkling 2 Mini, ternary | **20 to 29** story, **27 to 35** code | 5.2 and 5.5, with an ordinary file, because llama.cpp cannot read the ternary one | by day |
+| Inkling 2 Mini, ternary | **20 to 29** story, **25 to 35** code | 5.2 and 5.5, with an ordinary file, because llama.cpp cannot read the ternary one | by day |
 | BitNet b1.58 2B | **107.5** | 27.5 for the plain computation in the same program | 48 tokens a reply, 20 runs, the same words in all |
 
 [1] Not the same test: llama.cpp was timed with `llama-bench` over 16 tokens, without a drafter. The file of 12.9 GB is Meta's with its feed-forward weights rounded again to 3 bits, so that it fits. 0.08 says only that the official file, 15.7 GB, does not
@@ -51,7 +51,7 @@ A conversation of 124,000 tokens: two lines replaced in 1.2 s, a chapter in 9.4 
 
 ## Other processors
 
-See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). Glimmer INT4 has run as a whole on an M1 Max: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
+See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). On an M1 Max Qwen 3.8 wrote a story at 19.8 and code at 22.6 tokens/s and read at 63, beside other programs. Glimmer INT4 ran there too: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
 
 ## Quality
 

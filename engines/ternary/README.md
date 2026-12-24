@@ -23,7 +23,7 @@ on it is slower: there llama.cpp wrote Qwen's story at 1.9, and this engine at 9
 | | code | 2.3 | 20 to 26 |
 | | reading a text | 4 | 115 to 145 |
 | **Inkling 2 Mini** as [T-Inkling2-Mini](https://huggingface.co/TernaryNet/T-Inkling2-Mini-GGUF); without our changes [the ordinary file](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF), because llama.cpp cannot read this one | story | 5.2 | 20 to 29 |
-| | code | 5.5 | 27 to 35 |
+| | code | 5.5 | 25 to 35 |
 | | reading a text | 20 | 120 |
 
 The makers of Bonsai publish their model twice: in a file of 7.9 GB for ordinary llama.cpp, which is the one in the table, and in one of 5.9 GB for their own version of
@@ -51,7 +51,7 @@ The makers of Bonsai [publish speeds](https://huggingface.co/prism-ml/Ternary-Bo
 |---|---|---|---|
 | Tokens in the context before the task | 131,977 | 131,658 | 127,377 |
 | All tasks together | 20.2 | 13.4 | 12.0 |
-| English prose | 15 to 17 | 9 to 11 | 8.8 |
+| English prose | 15 to 21 | 9 to 11 | 8.8 |
 | Code | 25 to 39 | 13 to 23 | 21 |
 | Reading the document (once; the context can be saved) | 18.4 minutes | 26 minutes | 37 to 55 minutes |
 | The project's 8 coding tasks solved completely | 1 without thinking | 5 with thinking; 5, 5, 4 and 4 without, in four runs | 7 with thinking |
@@ -94,7 +94,7 @@ with the small tables that AVX2 and ARM have. All three versions on the server o
 | AVX-512 and AMX | 12.9 | 20.4 | 111, 137, 190, 267 | 115 to 145 |
 | AVX-512 without AMX (Ice Lake, Zen 4 and later) | 14.3 | 20.2 | 111, 134, 219, 423 | 36 to 42 |
 | AVX2 only (nearly every x86 processor since 2013) | 6.6 | 8.5 | 204, 353, 572, 1016 | 15 |
-| Apple M1 Max, 8 threads, beside other programs, the least busy of several runs | not tried with the model yet | | 89, 166, 288, 796 | 54 |
+| Apple M1 Max, 8 threads, beside other programs, the least busy of several runs | 19.8 | 22.6 | 89, 166, 288, 796 | 54 to 63 |
 
 With a short context AMX matters for reading, and for passes of 6 words and more since the change under point 2 below, which came after the two speeds in the first row. Otherwise a processor with AVX-512 waits for its
 memory and not for its arithmetic. The three x86 versions wrote the same 200 words of code; the first story differs, because with AMX the message is read with other roundings.

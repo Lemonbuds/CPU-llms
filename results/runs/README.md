@@ -28,15 +28,36 @@ Tasks in a language other than English are called `second-language`. Times are r
 - The `glimmer-` and `lemon-drop-127k-` runs are `.json` files: settings, weights in memory and from the disk, seconds of each part, then the replies. An entry of `rounds` is seconds since the start, new tokens, ms of the drafter, ms of the model.
 - [`replies.csv`](replies.csv) has all replies of all runs of one user in one table; the `humaneval20` runs are only there.
 - [`questions.csv`](questions.csv): every question of the public tests by its number, right or wrong, with the length of the reply. IFBench is counted here without the weights that turn 82.4 into 74.2.
-- One of the 27 questions about the document, `order`, has no automatic check, so its `right` is empty. We read the reply of the INT4 run by hand and found it right.
+- One of the 27 questions about the document, `order`, has no automatic check, so its `right` is empty. We read the reply of the INT4 run by hand and found it right; Qwen's was wrong.
 - `bitnet.txt`: the output of the BitNet comparison, medians of 20 runs.
 - Seconds include the reading of each prompt, but not the reading of the long document, which was done once before.
+
+Qwen 3.8 and Inkling:
+
+| File | What ran | Result |
+|---|---|---|
+| [`ternary-tasks.csv`](ternary-tasks.csv), `qwen38-short` | 12 tasks, sampled | 10,774 tokens in 560 s, prompts included: 19.3 tokens/s; stories 14.2 to 16.1, code 20.5 to 26.0 |
+| the same, `qwen38-131k` | 14 tasks after 131,658 tokens | 11,074 tokens in 826 s: 13.4 |
+| the same, `inkling-131k` | 14 tasks after 131,977 tokens | 12,570 tokens in 624 s: 20.2 |
+| the same, `inkling-llama.cpp-short` | the ordinary file in llama.cpp | 5.5 in the first two tasks. From the third on another program needed the memory, so those rows say nothing about speed |
+| `qwen38-131k-questions.csv` | questions about the document | 26 of 26 that a program can check. `order` was answered wrong, as we saw by reading it |
+| `qwen38-131k-reading.log` | reading the document | 29.6 minutes in the log, pauses for other measurements included; about 26 without them, by our notes |
+| `qwen38-131k-loss.log` | loss on new and repeated texts after the document | passes of 16 and 128 positions |
+| `qwen38-24-prompts.log` | the 24 prompts that openset-llm publishes | median 28.9 |
+| `qwen38-avx512-without-amx.log`, `qwen38-avx2.log`, `inkling-short.log` | `checks/same.py`: with guesses, and without | see below |
+| `qwen38-llama.cpp-day.log` | llama.cpp by day | 1.9 and 2.1; the usual 2-bit file 1.1 |
+
+The task `ttl-cache` ended with a time limit of its tests in every run, and counts as not solved.
 
 ## What has no log here
 
 | Number | State |
 |---|---|
 | llama.cpp with Glimmer, 1.57 and 0.08 | the output was not kept; command: `llama-bench -t 4 -n 16`. No drafter |
-| Qwen 3.8 and Inkling, all speeds, and llama.cpp with them | not in the archive that this was made from. If they turn up, they will be added |
+| llama.cpp with Qwen 3.8 at night: 2.3 writing, 4 reading | only read from the screen. The log here is from the day: 1.9 and 2.1, reading 3.4 |
+| llama.cpp with Inkling, 5.2 for the story | only read from the screen; the 5.5 for code is in `ternary-tasks.csv` |
+| Qwen 3.8 without AMX, 14.3 and 20.2, and with AVX2, 6.6 and 8.5 | other runs of the same evening are here: 14.7 and 16.9 to 19.2, 6.5 and 7.7 |
+| The upper ends of three ranges: Qwen's reading 145, Inkling's story 29 and code 35 with a short context | only read from the screen. The log of Inkling here has 21.7 and 25.5 |
+| Qwen 3.8 on the M1 Max | the output is not here yet |
 | llama.cpp with Qwen2.5-Coder on the M1 Max, 18.7 and 17.9; BitNet's plain computation there, 28.0 | only the totals were kept |
 | Reading the 127,377 tokens, 37 to 55 minutes | only the totals were kept |

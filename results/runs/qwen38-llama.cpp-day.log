@@ -1,0 +1,8 @@
+Ternary Bonsai 2.5 27B, file of 7.9 GB
+story: prompt 3.4 tokens/s, writing 1.87 tokens/s, 530 ms a pass of 1.00 positions, 1.00 of them kept
+code: prompt 3.5 tokens/s, writing 2.05 tokens/s, 483 ms a pass of 1.00 positions, 1.00 of them kept
+the same with llama.cpp's own guesses
+story: prompt 2.9 tokens/s, writing 1.75 tokens/s, 1045 ms a pass of 2.17 positions, 1.85 of them kept
+code: prompt 2.9 tokens/s, writing 2.17 tokens/s, 1244 ms a pass of 2.93 positions, 2.73 of them kept
+Qwen 3.8 27B, usual 2-bit file of 9.9 GB
+story: prompt 4.4 tokens/s, writing 1.08 tokens/s, 922 ms a pass of 1.00 positions, 1.00 of them kept

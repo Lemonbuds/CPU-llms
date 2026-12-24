@@ -1,0 +1,30 @@
+clockmaker, 16 a pass: 1.6698, 11.5 s
+clockmaker, 128 a pass: 1.6708, 7.6 s
+kitchen, 16 a pass: 1.3516, 11.7 s
+kitchen, 128 a pass: 1.3518, 7.6 s
+letter, 16 a pass: 0.5496, 13.0 s
+letter, 128 a pass: 0.5478, 7.9 s
+scifi, 16 a pass: 1.8028, 11.7 s
+scifi, 128 a pass: 1.8039, 7.3 s
+scene, 16 a pass: 1.8041, 12.2 s
+scene, 128 a pass: 1.8034, 8.5 s
+bisect, 16 a pass: 0.5914, 12.2 s
+bisect, 128 a pass: 0.5926, 7.6 s
+string, 16 a pass: 0.7442, 11.9 s
+string, 128 a pass: 0.7481, 7.5 s
+json, 16 a pass: 0.4701, 11.5 s
+json, 128 a pass: 0.4688, 7.5 s
+calc, 16 a pass: 1.0331, 12.7 s
+calc, 128 a pass: 1.0330, 7.6 s
+piece 9000, 16 a pass: 0.0075, 13.3 s
+piece 9000, 128 a pass: 0.0076, 8.3 s
+piece 33000, 16 a pass: 0.0024, 12.9 s
+piece 33000, 128 a pass: 0.0025, 8.4 s
+piece 57000, 16 a pass: 0.0202, 12.9 s
+piece 57000, 128 a pass: 0.0205, 8.3 s
+piece 81000, 16 a pass: 0.0088, 12.3 s
+piece 81000, 128 a pass: 0.0089, 8.1 s
+piece 105000, 16 a pass: 0.0017, 13.0 s
+piece 105000, 128 a pass: 0.0018, 8.2 s
+piece 125000, 16 a pass: 0.0022, 12.3 s
+piece 125000, 128 a pass: 0.0023, 7.6 s

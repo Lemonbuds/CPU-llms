@@ -1,0 +1,25 @@
+sb-mt_bench-96 prompt 72 tokens 256 reading 73.03 writing 13.36 passes 96 positions 3.52 kept 2.66 ms 198.82 seconds 20.07
+sb-mt_bench-121 prompt 38 tokens 256 reading 53.14 writing 19.97 passes 57 positions 5.46 kept 4.47 ms 224.05 seconds 13.49
+sb-mt_bench-145 prompt 69 tokens 256 reading 64.42 writing 19.21 passes 74 positions 4.27 kept 3.45 ms 179.42 seconds 14.35
+sb-mt_bench-146 prompt 50 tokens 256 reading 70.11 writing 18.32 passes 74 positions 4.09 kept 3.45 ms 188.07 seconds 14.63
+sb-mt_bench-94 prompt 103 tokens 256 reading 92.39 writing 12.80 passes 116 positions 3.38 kept 2.20 ms 171.70 seconds 21.03
+sb-mt_bench-109 prompt 64 tokens 256 reading 76.11 writing 12.78 passes 83 positions 4.31 kept 3.07 ms 240.31 seconds 20.79
+code-heapq-rename prompt 1460 tokens 256 reading 109.86 writing 45.47 passes 19 positions 14.21 kept 13.42 ms 295.19 seconds 18.90
+code-heapq-typehints prompt 1453 tokens 256 reading 127.28 writing 32.63 passes 28 positions 10.57 kept 9.11 ms 279.07 seconds 19.23
+code-heapq-logging prompt 1467 tokens 256 reading 121.92 writing 36.05 passes 23 positions 12.83 kept 11.09 ms 307.55 seconds 19.11
+code-fnmatch-rename prompt 1057 tokens 256 reading 123.30 writing 37.71 passes 36 positions 7.53 kept 7.08 ms 187.84 seconds 15.34
+code-fnmatch-typehints prompt 1054 tokens 256 reading 123.74 writing 31.03 passes 38 positions 7.84 kept 6.71 ms 216.24 seconds 16.74
+code-fnmatch-logging prompt 1068 tokens 256 reading 113.82 writing 33.89 passes 30 positions 9.70 kept 8.50 ms 250.80 seconds 16.91
+json-users-0 prompt 1359 tokens 256 reading 102.74 writing 33.78 passes 23 positions 12.48 kept 11.09 ms 328.17 seconds 20.78
+json-users-1 prompt 1356 tokens 256 reading 116.58 writing 33.34 passes 22 positions 14.50 kept 11.59 ms 347.68 seconds 19.28
+json-users-2 prompt 1360 tokens 256 reading 123.67 writing 39.08 passes 22 positions 12.41 kept 11.59 ms 296.56 seconds 17.52
+json-users-3 prompt 1354 tokens 256 reading 136.63 writing 36.07 passes 23 positions 14.57 kept 11.09 ms 307.34 seconds 16.98
+json-orders-0 prompt 1210 tokens 256 reading 133.76 writing 42.90 passes 19 positions 14.37 kept 13.42 ms 312.84 seconds 14.99
+json-orders-1 prompt 1206 tokens 256 reading 131.86 writing 44.95 passes 18 positions 15.28 kept 14.17 ms 315.18 seconds 14.82
+sb-math_reasoning-415 prompt 94 tokens 254 reading 102.08 writing 26.77 passes 47 positions 6.47 kept 5.38 ms 201.09 seconds 10.37
+sb-math_reasoning-455 prompt 41 tokens 141 reading 66.46 writing 22.78 passes 29 positions 6.69 kept 4.83 ms 211.94 seconds 6.76
+sb-math_reasoning-465 prompt 51 tokens 256 reading 72.98 writing 25.71 passes 48 positions 6.35 kept 5.31 ms 206.61 seconds 10.62
+sb-math_reasoning-477 prompt 57 tokens 256 reading 73.17 writing 25.48 passes 56 positions 5.11 kept 4.55 ms 178.72 seconds 10.79
+sb-math_reasoning-463 prompt 68 tokens 256 reading 80.48 writing 24.48 passes 52 positions 6.23 kept 4.90 ms 200.28 seconds 11.26
+sb-math_reasoning-451 prompt 85 tokens 256 reading 92.93 writing 24.59 passes 57 positions 5.32 kept 4.47 ms 181.97 seconds 11.29
+24 prompts: median 28.90 tokens/s, from 12.78 to 45.47; all together 25.16; reading 117.9; ms by positions: 1: 135 (35) 2: 150 (124) 3: 162 (200) 4: 181 (136) 5: 189 (126) 6: 207 (85) 7: 242 (61) 8: 281 (36) 9: 322 (44) 10: 334 (26) 11: 280 (17) 12: 301 (10) 13: 303 (11) 14: 330 (9) 15: 322 (17) 16: 325 (153)

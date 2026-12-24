@@ -1,0 +1,17 @@
+{"tokens": 8192, "seconds": 70.8, "rate": 115.7, "memory_mb": 7479, "products+rates": 10.0, "wait": 3.7, "attention": 7.0, "delta": 10.0, "out": 3.9, "open": 20.4, "silu": 4.7, "down": 10.8}
+{"tokens": 16384, "seconds": 145.4, "rate": 109.9, "memory_mb": 7607, "products+rates": 9.8, "wait": 3.8, "attention": 12.0, "delta": 9.8, "out": 3.9, "open": 20.1, "silu": 4.6, "down": 10.5}
+{"tokens": 24576, "seconds": 219.9, "rate": 109.8, "memory_mb": 7991, "products+rates": 9.4, "attention": 14.6, "delta": 9.4, "open": 19.4, "silu": 4.5, "down": 10.0}
+{"tokens": 32768, "seconds": 303.4, "rate": 98.1, "memory_mb": 8119, "products+rates": 10.3, "wait": 4.9, "attention": 17.5, "delta": 10.3, "open": 21.0, "silu": 5.0, "down": 11.2}
+{"tokens": 40960, "seconds": 404.8, "rate": 80.8, "memory_mb": 8504, "products+rates": 9.5, "attention": 18.7, "delta": 9.5, "add": 17.1, "open": 25.7, "down": 10.2}
+{"tokens": 49152, "seconds": 523.9, "rate": 68.8, "memory_mb": 8632, "products+rates": 10.7, "wait": 6.2, "attention": 50.5, "delta": 10.5, "open": 21.8, "down": 11.7}
+{"tokens": 57344, "seconds": 605.3, "rate": 100.6, "memory_mb": 9016, "products+rates": 9.4, "attention": 21.3, "delta": 9.2, "open": 19.5, "silu": 4.4, "down": 10.1}
+{"tokens": 65536, "seconds": 693.1, "rate": 93.3, "memory_mb": 9144, "products+rates": 9.7, "wait": 4.6, "attention": 25.9, "delta": 9.5, "open": 19.9, "silu": 4.7, "down": 10.4}
+{"tokens": 73728, "seconds": 784.1, "rate": 90.0, "memory_mb": 9528, "products+rates": 9.7, "attention": 28.6, "delta": 9.4, "open": 19.9, "silu": 4.6, "down": 11.1}
+{"tokens": 81920, "seconds": 875.1, "rate": 90.1, "memory_mb": 9656, "products+rates": 9.5, "attention": 30.5, "delta": 9.4, "open": 19.6, "down": 10.1}
+{"tokens": 90112, "seconds": 1011.5, "rate": 60.1, "memory_mb": 10040, "products+rates": 11.3, "wait": 7.4, "attention": 63.7, "delta": 11.6, "open": 22.9, "down": 12.3}
+{"tokens": 98304, "seconds": 1121.5, "rate": 74.4, "memory_mb": 10168, "products+rates": 12.6, "attention": 47.1, "delta": 9.5, "open": 19.3, "down": 10.0}
+{"tokens": 106496, "seconds": 1229.2, "rate": 76.1, "memory_mb": 10552, "products+rates": 9.6, "attention": 34.8, "delta": 20.9, "open": 19.9, "down": 10.4}
+{"tokens": 114688, "seconds": 1432.9, "rate": 40.2, "memory_mb": 10680, "products+rates": 14.7, "wait": 13.4, "attention": 62.0, "delta": 14.3, "open": 29.8, "silu": 54.0, "down": 16.8}
+{"tokens": 122880, "seconds": 1640.0, "rate": 39.6, "memory_mb": 11064, "products+rates": 15.0, "wait": 12.3, "attention": 106.1, "delta": 12.6, "open": 30.4, "silu": 14.6, "down": 17.1}
+{"tokens": 131072, "seconds": 1769.2, "rate": 63.4, "memory_mb": 11258, "products+rates": 12.4, "wait": 9.8, "attention": 51.7, "delta": 11.1, "open": 25.4, "down": 14.2}
+{"tokens": 131658, "seconds": 1777.5, "rate": 71.0, "memory_mb": 11515, "products+rates": 0.8, "wait": 0.5, "attention": 3.5, "delta": 0.7, "open": 1.6, "down": 0.8}
