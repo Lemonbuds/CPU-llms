@@ -25,10 +25,15 @@ Muse Glimmer 1.5. For a greedy token only the largest product matters. `cert.h` 
 `<w_b, X_b> / |X_b|²` the same in every block `b`, so the error of the estimate is `Σ |o_b| |q_b| ξ_b`, where `o_b` is the
 part of `w_b` orthogonal to `X_b`. The rotations are drawn once, privately, and never depend on a query. Given the code,
 each `ξ_b` is one coordinate of an independent uniform point on a sphere, a mixture of Rademacher sums. The rounding of
-the lookup tables uses private random offsets and is dominated in the same way. By the inequalities of Eaton and Pinelis
+the lookup tables uses private random offsets and is dominated in the same way. (The offsets are cut off at 1 − 2⁻¹², which shifts
+a rounded number by less than 2⁻¹² steps on average. For BitNet that is at most 0.06 steps in all, against a radius of 117 steps from the tables alone.
+Until 24 December the bound left it out; now it is added.) By the inequalities of Eaton and Pinelis
 the total stays below `K` times the root of the summed squares except with probability `4.4634 Q(K)`; `K` is set for a
 chance of 10⁻¹² per query. What the encoder cannot equalise, and the FP16 rounding of the rotation, is added with
 Cauchy-Schwarz, without any probability.
+
+The nearest relative is [RaBitQ](https://arxiv.org/abs/2405.12497) (Gao and Long, 2024), which searches for nearest neighbours with randomly
+rotated one-bit codes and a probabilistic bound. New here are, as far as we know, the use for a model's vocabulary, the gauge, the word codebook and the stages.
 
 **Results**, 4 threads, against the float64 product of the BF16 rows (`check_head.py`):
 
@@ -46,9 +51,10 @@ on them, 960 decisions in all, none different. The dense Glimmer head was timed 
 too high by an unknown amount.
 
 Limits. This is one decision at a time and greedy only. When 16 positions share a pass, as in speculative decoding, the
-dense head on AMX costs 1.1 ms per position on the same machine, and the certified head has no advantage. The 10⁻¹² is
-a proven bound under exact arithmetic of the rotated query; the single-precision rounding of the query itself was not
-bounded separately, and 1,536 decisions cannot test a rate of 10⁻¹².
+dense head on AMX costs 1.1 ms per position on the same machine, and the certified head has no advantage. The 10⁻¹² comes from
+the outline of a proof above, for a query that is rotated in exact arithmetic. It is not a complete proof for the program: the rotation
+runs in single precision, for which the bound allows 10⁻⁵ of the query's length. Measured on 256 made-up queries the error is at most
+5 · 10⁻⁷, but nothing proves that it always stays below. And 1,536 decisions cannot test a rate of 10⁻¹².
 
 ## 2. BitNet b1.58 2B 4T: a whole token
 
