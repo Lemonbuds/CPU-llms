@@ -197,7 +197,7 @@ numbers and with the model's own probabilities along the recorded text; where a 
 The standard error of the gains is about a tenth of them for writing and a fifth for code. For comparison: on replies of this kind Meta's INT4 weights are 0.0405 nats a token away
 from the BF16 original, and getting 3.6% more speed from smaller weights costs about 0.007. The recorded draws themselves, with their own trees and numbers, give the same gains
 within the error. Two earlier versions of this option were worse: until 24 December it took the divergence for that of trees that do not know the numbers and gave a bonus to a
-word that ends the reply, as an outside review found; then for some hours it had such blind trees, which lose 3 to 4% of the tokens again. The divergence that the sampler adds up
+word that ends the reply; then for some hours it had such blind trees, which lose 3 to 4% of the tokens again. The divergence that the sampler adds up
 (`spent`) is still that of blind trees. In this test the real one was 5 to 30% smaller, but where the drafter thinks too much of a word it can be larger.
 
 **The drafter's words in two steps.** Its words get their scores from the model's output matrix, 202,048 rows or 0.69 GB, which took 12.6 of the 33 ms of a draft.

@@ -182,7 +182,7 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
      proportion to its weight and to the size of its value, and one that does counts for those that do not: it is divided by its odds. So the sums come out right on average, up to rounding (the sum of the weights is 1 to 2% low,
      which hardly shows in the answer, because that is divided by it). About 550 of the 131,000 words are enough for a good answer. The heavy ones among them, whose odds are one, are computed from both halves. All others count the same, because weight times size over odds is the same number for each. So
      the upper halves of their values are only added up, as whole numbers. Who takes part is settled by a number that every word has for good, so an answer does not depend on what else is in the pass.
-     Until noon of 24 December these numbers came back every 4,096 words. An outside review of the published engine built a text whose values repeat in step with them, and there the sample answered +0.67 or −0.93 where
+     Until noon of 24 December these numbers came back every 4,096 words. On a text whose values repeat in step with them the sample answered +0.67 or −0.93 where
      −0.25 is right. Now every 64 words start at a scrambled place of the table, and seven such texts have the error of numbers drawn at random, about 0.03 ([`checks/older.cpp`](checks/older.cpp)). The numbers are still
      fixed, so somebody who knows them could make a text against them on purpose.
    - **Inkling: all of it** ([`far.h`](inkling/far.h)). A pass reads the upper halves of all keys and values, and the lower ones of the few places that weigh more than 1/256 of the sum. Until 24 December Qwen had this search
