@@ -106,10 +106,11 @@ difference of .123 is what two ways of rounding the keys and values give anyway.
 python3 src/setup.py ~/glimmer
 ```
 
-This looks at the computer, builds the engine for its processor and tests the kernels, fetches Meta's own 4-bit weights and their drafter (17 GB) in the engine's format, and opens a
-conversation of up to 131,072 tokens in the terminal. It needs Linux or a Mac with an Apple processor, a C++ compiler and 24 GB of memory, and changes nothing outside that directory. An interrupted download
-goes on where it stopped, and when everything is there the same command opens the conversation at once. It was tried on the Xeon of this work with one layer of the model, with an
-interruption, and gave the same bits as the weights of the runs below. On an M1 Max it had everything ready after 15 and a half minutes.
+This looks at the computer, builds the engine for its processor and tests the kernels, fetches Meta's own 4-bit weights and their drafter (17 GB) in the engine's format and the
+drafter's [small output matrix](#how-it-works) (0.1 GB, from a published 3-bit set, for every version of the model the same), and opens a conversation of up to 131,072 tokens in
+the terminal. It needs Linux or a Mac with an Apple processor, a C++ compiler and 24 GB of memory, and changes nothing outside that directory. An interrupted download goes on where
+it stopped, and when everything is there the same command opens the conversation at once. It was tried on the Xeon of this work with one layer of the model, with an interruption,
+and gave the same bits as the weights of the runs below. On an M1 Max it had everything ready after 15 and a half minutes.
 
 A computer with 16 GB needs the 3-bit weights. `python3 src/setup.py ~/glimmer --set Lemonbuds/Lemon-Drop-30B-3bit` fetches [ours](../../models/lemon-drop-30b-3bit/README.md) instead of Meta's version, 14.5 GB, and checks every file against the published checksum. The same works with any set in this format that somebody has published on Hugging Face. [rounding/convert.py](rounding/README.md) makes one, a night on this Xeon. To publish one, put the directory that
 `rounding/pack.py join` writes into a repository there: `index.txt`, `weights.bin` and the tables beside them, each file as it is.
@@ -203,7 +204,8 @@ word that ends the reply, as an outside review found; then for some hours it had
 Now a small matrix looks first (`src/words.h`): all words, but only in the 832 directions that carry 95% of the energy of their scores on the drafter's states,
 with 8 or 4 bits a number, 98 MB. The sets of 128 words that hold one of its best words get their exact scores, 6% of the matrix, and the two steps
 take 3.6 ms. Best means the first 48 words at the first four levels, 24 at the next four, 12 at the others. The directions come from 155,440 states of
-the drafter on other texts than those tested (`src/make_draft_head.py`). Without that file, `draft_head.bin`, every word gets its exact score.
+the drafter on other texts than those tested (`src/make_draft_head.py`). Without that file, `draft_head.bin`, every word gets its exact score. It suits every version of the model,
+because it only chooses the words. Meta's 4-bit version did not get it from `src/setup.py` before 24 December.
 In 499 recorded rounds of free text after 127,377 tokens the exact first word of a level was missed at 0.3% to 0.6% of the places. The trees of these rounds would have
 got 3.10 tokens a round with the 16 fixed candidates a level that the engine used before, 3.18 with 64 and exact scores for all words, and 3.17 with the
 small matrix (standard error of the differences 0.02). This is a simulation on the recorded rounds; the full model has not been timed with it yet.

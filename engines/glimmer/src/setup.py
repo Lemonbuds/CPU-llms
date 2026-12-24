@@ -5,7 +5,8 @@
 
 DIR gets everything that is not in the repository, 16 GB in all: numpy and tokenizers in a Python environment of their own, the engine built for this
 processor, and the model, which is read from Hugging Face (17 GB) and written in the engine's format. The model is Meta's own 4-bit version with its
-drafter, not rounded any further. The computer needs 24 GB of memory for that, and a C++ compiler.
+drafter, not rounded any further. One small file more, 0.1 GB, helps the drafter to find its words sooner; the text does not depend on it. The computer
+needs 24 GB of memory for all this, and a C++ compiler.
 
 --set: instead of Meta's 4-bit version, weights that somebody has published on Hugging Face in the engine's format, such as a 3-bit set for a computer with
 16 GB. OWNER/NAME@REVISION takes them as they were at that commit.
@@ -16,7 +17,9 @@ found and what it would do. --threads: 2 to 31; without it, one for every fast c
 import argparse, glob, hashlib, json, os, platform, re, shutil, ssl, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-META = {"weights.bin": 15.1e9, "embed.bin": .7e9}                                    # the files of Meta's 4-bit version in the engine's format, bytes
+META = {"weights.bin": 15.1e9, "embed.bin": .7e9, "draft_head.bin": .1e9}            # the files of Meta's 4-bit version in the engine's format, bytes
+# The drafter's small output matrix (words.h). It comes with a published 3-bit set and suits every version of the model: repository, commit, bytes and SHA-256.
+WORDS = ("Lemonbuds/Lemon-Drop-30B-3bit", "da4994e917c64b77c3f3bc96fc605954551ef8b4", 108870912, "e5f1866798d62e10ce272cce51cbfe15e94d199cc1652ab232a092b6a561a932")
 CONTEXT, SYSTEM = 1e9, 2e9                                                          # memory beside the weights: for the context and the work, and for the system
 KNOWN = ssl.get_default_verify_paths()
 NEEDS = ("numpy", "tokenizers") + (() if KNOWN.cafile or KNOWN.capath else ("certifi",))      # hub.py takes the authorities for https from there if this Python knows none
@@ -203,6 +206,26 @@ class Setup:
                 f.write(get(TARGET, "main", "tokenizer.json"))
             os.replace(self.tokenizer + ".new", self.tokenizer)
 
+    def fetch_words(self):
+        """The small output matrix for a version that came without it. With it a draft gives only a few hundred words their exact score, and without it all 202,048."""
+        path = os.path.join(self.model, "draft_head.bin")
+        if self.a.set or self.a.layers or os.path.exists(path):
+            return
+        from hub import HUB, fetch
+        repository, commit, size, sum_ = WORDS
+        print("Fetching the drafter's small output matrix, 0.1 GB", flush=True)
+        try:
+            data = fetch(f"{HUB}/{repository}/resolve/{commit}/draft_head.bin", 0, size, tries=3)
+        except OSError as problem:
+            print("It did not come, so a draft takes a little longer. The next start tries again.", problem)
+            return
+        if hashlib.sha256(data).hexdigest() != sum_:
+            print("It arrived damaged, so a draft takes a little longer. The next start tries again.")
+            return
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+
     def run(self):
         if AGAIN not in os.environ or self.a.set and not self.there:
             self.look()
@@ -212,6 +235,7 @@ class Setup:
         self.python()
         self.build()
         self.fetch()
+        self.fetch_words()
         chat = [sys.executable, os.path.join(HERE, "chat.py"), "--lib", os.path.join(self.dir, "libglimmer.so"), "--weights", self.model, "--tokenizer", self.tokenizer, "--context", str(self.a.context)]
         if self.a.no_chat:
             print("Everything is there. This opens a conversation:\n" + " ".join(chat))

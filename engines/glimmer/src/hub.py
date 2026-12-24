@@ -16,10 +16,10 @@ def certificates():
 TRUST = certificates()
 
 
-def fetch(url, lo=None, hi=None):
+def fetch(url, lo=None, hi=None, tries=12):
     """Bytes [lo, hi) of a published file, or all of it. Tries again for a while when the connection breaks, and waits when the server asks for it."""
-    if lo is not None and hi - lo > PIECE: return b"".join(fetch(url, a, min(hi, a + PIECE)) for a in range(lo, hi, PIECE))
-    for k in range(12):
+    if lo is not None and hi - lo > PIECE: return b"".join(fetch(url, a, min(hi, a + PIECE), tries) for a in range(lo, hi, PIECE))
+    for k in range(tries):
         wait = 1 + k
         try:
             h = {"User-Agent": "python"}
