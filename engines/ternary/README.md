@@ -96,7 +96,7 @@ with the small tables that AVX2 and ARM have. All three versions on the server o
 | AVX2 only (nearly every x86 processor since 2013) | 6.6 | 8.5 | 204, 353, 572, 1016 | 15 |
 | Apple M1 Max, 8 threads, beside other programs | 19.8 | 22.6 | 89, 166, 288, 796 | 63 |
 
-The three x86 rows are from before the faster look-ups (point 2 below). With AVX2 only these write the same story 1.7 times and the same code 1.4 times as fast: 7.6 and 7.9 tokens a second where the version before,
+The three x86 rows are from before the faster look-ups (point 2 below). With AVX2 only these write the same story 1.7 times and the same code 1.4 times as fast: 7.7 and 8.0 tokens a second where the version before,
 in turns with it in a busy hour, had 4.5 and 5.8.
 
 With a short context AMX matters for reading, and for passes of 6 words and more since the change under point 2 below, which came after the two speeds in the first row. Otherwise a processor with AVX-512 waits for its
@@ -211,7 +211,7 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
 - **The price on repeated words** gives the words of the plain rule, applied to the scores one word at a time. [`checks/same.py`](checks/same.py)
 - **From nothing.** A new clone, built by the commands below and with the model fetched from its address, gave the same files to the last byte and its first answer after five minutes.
 - **Every kind of processor.** The product of three weights at a time, both searches and the whole engine (a made-up model of four layers, up to 6,280 tokens) give the same checksums with AVX-512 and AMX, without AMX and
-  with AVX2; the products and the engine also on a Mac (M1 Max), the search by a sample in an ARM emulator. [`checks/triple.cpp`](checks/triple.cpp), [`checks/older.cpp`](checks/older.cpp),
+  with AVX2; the products and the engine also on a Mac (M1 Max), the search by a sample in an ARM emulator. The faster look-ups of 24 December have run on ARM only in the emulator: the products (`triple.cpp`) and a model of four layers, not yet the whole self-test. [`checks/triple.cpp`](checks/triple.cpp), [`checks/older.cpp`](checks/older.cpp),
   [`checks/machine.cpp`](checks/machine.cpp), [`checks/passes.cpp`](checks/passes.cpp)
 - **The search in 4 bits.** After the long document, the probabilities of nine texts of 448 tokens were compared with those of a search that reads 8 bits everywhere (Inkling). English
   prose: loss −0.0015 ± 0.0070. Code: +0.0073 ± 0.0010. So nothing measurable in prose and less than 1% in code.

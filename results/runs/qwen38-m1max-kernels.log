@@ -1,0 +1,13 @@
+checks/apple.cpp on the same M1 Max: passes over all weights of the model (made-up inputs, no attention), by the vector units and by the matrix unit. 24 December 2026, 10:41 UTC.
+Passes of 1 to 16 positions, matrix unit and vector units: the same numbers
+8 threads, ms for a pass over all weights of Qwen 3.8 27B, the middle of 7 turns (the best), for 1 | 2 | 3 | 4 | 5 | 6 | 8 | 12 | 16 positions
+vector, second cache: 39 (37) | 58 (55) | 79 (78) | 101 (96) | 125 (118) | 138 (138) | 189 (178) | 276 (274) | 378 (361)
+matrix, second cache: 49 (48) | 66 (61) | 83 (76) | 94 (94) | 142 (140) | 159 (149) | 187 (183) | 279 (277) | 374 (369)
+vector, memory: 47 (47) | 58 (56) | 79 (76) | 101 (97) | 125 (119) | 143 (138) | 191 (186) | 282 (273) | 367 (364)
+matrix, memory: 70 (65) | 80 (75) | 95 (92) | 107 (105) | 179 (176) | 201 (201) | 229 (226) | 320 (314) | 414 (410)
+Long passes: the same numbers
+Billion products of a weight and an input in a millisecond, and seconds for the weights of Qwen 3.8 27B for 512 tokens:
+1 thread: vector 0.14, 93.38 s; matrix 0.48, 27.13 s
+2 threads: vector 0.28, 46.09 s; matrix 0.95, 13.74 s
+4 threads: vector 0.57, 23.19 s; matrix 1.32, 9.91 s
+8 threads: vector 0.98, 13.40 s; matrix 1.93, 6.80 s

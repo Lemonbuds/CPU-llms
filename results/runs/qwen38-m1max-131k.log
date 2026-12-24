@@ -1,0 +1,8 @@
+checks/speed.py --document (Moby Dick, cut at 131,072 tokens), 8 threads, beside other programs. 24 December 2026, 09:17 to 10:41 UTC. The reading's lines are joined into one here.
+read 2048 tokens in 32 s, the last 2048 at 64.2 a second
+short context: story 20.8 tokens a second; 400 tokens, first after 0.9 s, 89 ms a pass of 2.2 positions, of which 1.9 are kept; words 85d1a2ee
+short context: code 22.5 tokens a second; 400 tokens, first after 0.9 s, 172 ms a pass of 4.4 positions, of which 3.9 are kept; words 506f958f
+read (tokens, seconds in all, speed of the last 8192): 8192 140 58.5 | 16384 313 47.4 | 24576 502 43.3 | 32768 719 37.7 | 40960 961 33.9 | 49152 1221 31.4 | 57344 1460 34.3 | 65536 1759 27.4 | 73728 2064 26.8 | 81920 2377 26.2 | 90112 2761 21.3 | 98304 3168 20.1 | 106496 3534 22.4 | 114688 3914 21.6 | 122880 4353 18.7 | 131072 4837 16.9
+after 131072 tokens: story 9.0 tokens a second; 400 tokens, first after 3.8 s, 204 ms a pass of 2.3 positions, of which 1.8 are kept; words 1da5db53
+after 131072 tokens: code 9.4 tokens a second; 400 tokens, first after 4.5 s, 367 ms a pass of 3.6 positions, of which 3.4 are kept; words e55ee9a8
+11.4 GB of memory at most, with the weights
