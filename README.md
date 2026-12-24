@@ -8,7 +8,7 @@ rounding weights by linear algebra, and from ready-made compact models.
 
 | Model | Tokens a second, short context | After about 130,000 tokens of context | The same model in plain llama.cpp on the same machine | Read more |
 |---|---:|---:|---:|---|
-| Muse Glimmer 1.5 30B, Meta's own 4-bit weights | 13.2 | 10.2 | 0.08 (does not fit the memory); 1.6 with a 12.9 GB file | [engine](engines/glimmer/) |
+| Muse Glimmer 1.5 30B, Meta's own 4-bit weights | 13.2 | 10.2 | 1.6 with a file of 12.9 GB that fits the memory; 0.08 with the official file, which does not | [engine](engines/glimmer/) |
 | **Lemon Drop 30B 3-bit**, our rounding of Muse Glimmer 1.5 30B | 18.3 on short code questions | 12.0 | not measured | [model card](models/lemon-drop-30b-3bit/README.md) |
 | Qwen 3.8 27B in three values (Ternary Bonsai 2.5 by PrismML) | 14 to 16 in a story, 20 to 26 in code | 13.4 | 2.3 | [engine](engines/ternary/) |
 | Inkling 2 Mini in three values (T-Inkling2-Mini by TernaryNet) | 20 to 29 in a story, 27 to 35 in code | 20.2 | 5.2 to 5.5, another file | [engine](engines/ternary/) |

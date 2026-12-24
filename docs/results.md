@@ -7,7 +7,7 @@ model writes, its reasoning included.
 
 | Model | This project, tokens/s | Without our changes, tokens/s | Test |
 |---|---:|---:|---|
-| Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | 0.08 in llama.cpp with the official file, which does not fit the memory; 1.57 with a file of 12.9 GB | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
+| Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | 1.57 in llama.cpp with a file of 12.9 GB that fits the memory; 0.08 with the official file, which does not | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
 | Lemon Drop 30B 3-bit | **18.3** | not measured | first 20 tasks of HumanEval, prompts included |
 | Qwen 3.8 27B, ternary | **14 to 16** story, **20 to 26** code; 19.3 over 14 tasks with prompts | 2.3 and 2.3 in llama.cpp | sampled as the makers advise, quiet night hour |
 | the same, reading a text | **115 to 145** | 4 | |

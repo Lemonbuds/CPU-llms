@@ -24,7 +24,7 @@ Lemon Drop 30B 3-bit,"same model without our changes, published",Muse Glimmer 1.
 Lemon Drop 30B 3-bit,"the version before, published",Muse Glimmer 1.0,AIME 2026,94.7,,,,,https://arxiv.org/abs/2610.24628,
 Lemon Drop 30B 3-bit,"other model, published",Qwen3.6-27B,AIME 2026,94.1,,,,,https://huggingface.co/Qwen/Qwen3.6-27B,
 Lemon Drop 30B 3-bit,"other model, published",Gemma 4 31B,AIME 2026,89.2,,,,,https://huggingface.co/google/gemma-4-31B-it,
-Lemon Drop 30B 3-bit,this project,Lemon Drop 30B 3-bit,IFBench,74.2,66,82,131,"reasoning high, temperature 1; Xeon, 4 vCPU",measured in this project,"balanced: the sample has too many of the easy first questions (108 of 131 right), so the groups are weighted by their share of the 300; 1 reply cut by a limit"
+Lemon Drop 30B 3-bit,this project,Lemon Drop 30B 3-bit,IFBench,74.2,66,82,131,"reasoning high, temperature 1; Xeon, 4 vCPU",measured in this project,"balanced: the sample has too many of the easy first questions (108 of 131 right, 82.4%), so the groups are weighted by their share of the 300; 1 reply cut by a limit"
 Lemon Drop 30B 3-bit,"the version before, published",Muse Glimmer 1.0,IFBench,77.0,,,,,https://arxiv.org/abs/2610.24628,
 Lemon Drop 30B 3-bit,"other model, published",Qwen3.8-27B,IFBench,79.5,,,,,https://huggingface.co/Qwen/Qwen3.8-27B,
 Lemon Drop 30B 3-bit,"other model, published",Gemma 4 31B,IFBench,76.0,,,,,https://arxiv.org/abs/2610.24628,

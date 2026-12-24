@@ -2,7 +2,7 @@ model,setting,processor,test,right,questions,score_percent,range95_low,range95_h
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning low, greedy","Xeon, 4 vCPU",HumanEval+,154,164,93.9,89.1,96.7,1,443,
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning low, greedy","Xeon, 4 vCPU",MBPP+,297,378,78.6,74.2,82.4,5,368,
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",AIME 2026,28,30,93.3,78.7,98.2,2,7580,
-Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",IFBench,108,131,82.4,75.0,88.0,1,4906,74.2 (66 to 82) when the groups of questions are weighted by their share of the 300: the sample has too many of the easy first ones
+Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",IFBench,108,131,74.2,66,82,1,4906,"weighted: the sample has too many of the easy first questions, so its groups count by their share of the 300; unweighted, 108 of 131 are 82.4%"
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",GPQA Diamond,44,50,88.0,76.2,94.4,0,4941,
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",LiveCodeBench v6,33,40,82.5,68.0,91.3,3,7695,
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",MMLU-Pro,59,70,84.3,74.0,91.0,0,2083,

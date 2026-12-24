@@ -61,7 +61,7 @@ Speed beside other weights of the same model, on the same machine with one user:
 |---|---|---:|
 | **Lemon Drop 30B 3-bit**, this engine | 18.3 on short coding questions | **12.0** |
 | Meta's INT4, this engine | 13.2 on 40 varied tasks | 10.2 on the same 40 tasks |
-| Meta's INT4, llama.cpp | 0.08, because it does not fit the memory; 1.57 with a file of 12.9 GB | not measured |
+| Meta's INT4, llama.cpp | 1.57 with another file, of 12.9 GB, that fits the memory; 0.08 with the official one, which does not | not measured |
 
 Distance from the 16-bit original (KL × 1000), beside a published file of similar size: 57.3 on text and 43.4 on replies, against 142.7 and 77.1 for [Magnitude's IQ3_XXS](https://huggingface.co/magnitudedev/Muse-Glimmer-1.5-30B-GGUF), which is 10.5 GB where this one has 11.9.
 
