@@ -7,15 +7,17 @@ model writes, its reasoning included.
 
 | Model | This project, tokens/s | Without our changes, tokens/s | Test |
 |---|---:|---:|---|
-| Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | 1.57 in llama.cpp with a file of 12.9 GB that fits the memory; 0.08 with the official file, which does not [1] | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
-| Lemon Drop 30B 3-bit | **18.3** | not measured | first 20 tasks of HumanEval, prompts included |
+| Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | does not fit the memory in llama.cpp [2] | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
+| Lemon Drop 30B 3-bit | **18.3** | | first 20 tasks of HumanEval, prompts included |
+| the same in turns with llama.cpp | **15.5** | 2.06 with a drafter, 1.21 without, both with other 3-bit weights [1] | first 10 tasks of HumanEval, prompts included |
 | Qwen 3.8 27B, ternary | **14 to 16** story, **20 to 26** code; 19.3 over 12 tasks with prompts | 2.3 and 2.3 in llama.cpp | sampled as the makers advise, quiet night hour |
 | the same, reading a text | **115 to 145** | 4 | |
 | Inkling 2 Mini, ternary | **20 to 29** story, **25 to 35** code | 5.2 and 5.5, with an ordinary file, because llama.cpp cannot read the ternary one | by day |
 | BitNet b1.58 2B | **107.5** | 27.5 for the plain computation in the same program | 48 tokens a reply, 20 runs, the same words in all |
 
-[1] Not the same test: llama.cpp was timed with `llama-bench` over 16 tokens, without a drafter. The file of 12.9 GB is Meta's with its feed-forward weights rounded again to 3 bits, so that it fits. 0.08 says only that the official file, 15.7 GB, does not
-fit; with enough memory we estimate 1.3. The factor of about 8 therefore comes from guessing ahead and from faster kernels together: one pass of this engine for every token would give at most 3.8.
+[1] The first ten prompts of HumanEval in turns, full replies, prompts included: this engine 15.5 tokens/s (13.2 and 19.3 in the two blocks), llama.cpp 2.06 with a drafter and 1.21 without. So 7.5 and 12.8 times. llama.cpp had other 3-bit weights, the fastest files that we found,
+whose quality we did not measure, and a 2-bit copy of Meta's drafter, because the drafter itself does not fit beside them. These replies repeat the prompt, which helps both drafters, so the ratio holds for these prompts only. [Table and settings](../results/runs/).
+[2] Meta's official 4-bit file, 15.7 GB, does not fit the memory: 0.08 over 16 tokens. An earlier version of this page compared the 13.2 with 1.57, from 16 tokens without a drafter; that was not a fair test.
 
 **Raw logs** of these runs, each reply and each pass with its time: [`results/runs`](../results/runs/), which also says for which numbers no log exists.
 

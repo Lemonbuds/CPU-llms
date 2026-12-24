@@ -32,7 +32,25 @@ Tasks in a language other than English are called `second-language`. Times are r
 - `bitnet.txt`: the output of the BitNet comparison, medians of 20 runs.
 - Seconds include the reading of each prompt, but not the reading of the long document, which was done once before.
 
-Qwen 3.8 and Inkling:
+## Glimmer against unchanged llama.cpp
+
+[`glimmer-llama.cpp.csv`](glimmer-llama.cpp.csv), 24 December: the first 10 prompts of HumanEval, the same prompt tokens on both sides, the likeliest word always, full replies, one request at a time, prompts included. Blocks of five prompts in turns on the server.
+
+| | Weights | Tokens | Seconds | Tokens/s | Block 1, block 2 |
+|---|---|---:|---:|---:|---:|
+| llama.cpp without a drafter | bartowski's Q3_K_S, 12.8 GB | 3,126 | 2,589 | 1.21 | 1.24, 1.17 |
+| llama.cpp with a drafter | Unsloth's UD-IQ3_XXS, 13.1 GB, and a public 2-bit copy of Meta's drafter | 2,701 | 1,312 | **2.06** | 2.05, 2.08 |
+| this engine with its drafter | Lemon Drop, 12.95 GB | 2,740 | 177 | **15.5** | 13.2, 19.3; the first again 15.9 |
+
+- So 7.5 times the fastest unchanged setting that we found (6.4 and 9.3 in the two blocks), and 12.8 times llama.cpp without a drafter.
+- **Not the same weights:** each side has a 3-bit version of its own, so the texts and their lengths differ. The quality of the two files for llama.cpp was not measured.
+- Replies to HumanEval repeat the function that they are given, which helps the drafters of both sides. The ratio holds for these prompts only, not for the 13.2 over 40 tasks and not after a long document.
+- Meta's own drafter does not fit into the memory beside the fast files, and Meta's 4-bit file does not fit at all.
+- llama.cpp is version 5f85959, built with its defaults for this processor: `llama-server -t 4 -c 4096 -np 1 -b 64 -ub 64`, with the drafter also `--spec-type draft-dflash2 --spec-draft-n-max 15 --poll 0 --spec-draft-poll 0`.
+- These files and settings were the fastest in short tests with `llama-bench` and with one prompt. Without a drafter, writing: Q3_K_S 1.20 to 1.43, Q3_K_M 1.20 to 1.25, Unsloth UD-Q3_K_XL 0.83, UD-IQ3_XXS 0.8, ISTA's GSQ-RCO-IQ3_S 0.77. The output of `llama-bench` was not kept.
+- "Writing" is not counted alike on the two sides, so compare the column with everything in it.
+
+## Qwen 3.8 and Inkling
 
 | File | What ran | Result |
 |---|---|---|
@@ -56,7 +74,7 @@ The task `ttl-cache` ended with a time limit of its tests in every run, and coun
 
 | Number | State |
 |---|---|
-| llama.cpp with Glimmer, 1.57 and 0.08 | the output was not kept; command: `llama-bench -t 4 -n 16`. No drafter |
+| llama.cpp with Glimmer in earlier versions of these pages, 1.57 and 0.08 | the output was not kept; `llama-bench` over 16 tokens without a drafter. Replaced by the table above |
 | llama.cpp with Qwen 3.8 at night: 2.3 writing, 4 reading | only read from the screen. The log here is from the day: 1.9 and 2.1, reading 3.4 |
 | llama.cpp with Inkling, 5.2 for the story | only read from the screen; the 5.5 for code is in `ternary-tasks.csv` |
 | Qwen 3.8 without AMX, 14.3 and 20.2, and with AVX2, 6.6 and 8.5 | other runs of the same evening are here: 14.7 and 16.9 to 19.2, 6.5 and 7.7 |

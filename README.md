@@ -2,14 +2,14 @@
 
 **Our goal: a model that writes good code and good prose, on an ordinary processor, without a graphics card, at a speed that people can work with, also with a book-length text in its context.**
 
-A 30B model is usually said to need a graphics card. On a small server without one, llama.cpp wrote only 1.6 and 2.3 tokens a second with two such models in our measurements, slower than people read. This repository holds the engines, kernels, compression methods and measurements
+A 30B model is usually said to need a graphics card. On a small server without one, llama.cpp wrote only 2.1 and 2.3 tokens a second with two such models in our measurements, slower than people read. This repository holds the engines, kernels, compression methods and measurements
 that change that, from one research project of December 2026, sorted by processor and by model.
 
 ## What we have reached
 
 On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, one user:
 
-- **6 to 11 times faster than llama.cpp** on the same machine with Qwen 3.8 27B, and about 8 times with Muse Glimmer 1.5 30B, against a file that fits the memory and without a drafter in llama.cpp ([details](docs/results.md)).
+- **6 to 11 times the speed of llama.cpp** on the same machine with Qwen 3.8 27B, and 7.5 times with Muse Glimmer 1.5 30B on ten coding prompts, against the fastest llama.cpp setting that we found, with other 3-bit weights and a drafter ([details](docs/results.md)).
 - **Faster than reading speed after a document of 127,000 to 132,000 tokens.** All four large models below still write 10 to 20 tokens a second on average with a long book in the context, and prose alone at 8 or more. People read about five.
 - **A 30B model in 3 and 4 bits that does as well as Meta's 4-bit weights on a coding test.** Lemon Drop solved 93.9% of HumanEval+; for Meta's own 4-bit weights another developer published 92.7%, measured with another program.
 - **It remembered what it read in our tests.** After a document of 127,000 to 132,000 tokens, Lemon Drop, Qwen and Inkling answered every question that a program can check: 26 of 26, 26 of 26 and 24 of 24.
@@ -18,8 +18,8 @@ On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, o
 
 | Model | Tokens a second, short context | After about 130,000 tokens of context | The same model in plain llama.cpp on the same machine | Read more |
 |---|---:|---:|---:|---|
-| Muse Glimmer 1.5 30B, Meta's own 4-bit weights | 13.2 | 10.2 | 1.6 with a file of 12.9 GB that fits the memory; 0.08 with the official file, which does not | [engine](engines/glimmer/) |
-| **Lemon Drop 30B 3-bit**, our rounding of Muse Glimmer 1.5 30B | 18.3 on short code questions | 12.0 | not measured | [model card](models/lemon-drop-30b-3bit/README.md) |
+| Muse Glimmer 1.5 30B, Meta's own 4-bit weights | 13.2 | 10.2 | does not fit the memory | [engine](engines/glimmer/) |
+| **Lemon Drop 30B 3-bit**, our rounding of Muse Glimmer 1.5 30B | 18.3 on short code questions; 15.5 in turns with llama.cpp | 12.0 | 2.1 with a drafter and other 3-bit weights | [model card](models/lemon-drop-30b-3bit/README.md) |
 | Qwen 3.8 27B in three values (Ternary Bonsai 2.5 by PrismML) | 14 to 16 in a story, 20 to 26 in code | 13.4 | 2.3 | [engine](engines/ternary/) |
 | Inkling 2 Mini in three values (T-Inkling2-Mini by TernaryNet) | 20 to 29 in a story, 25 to 35 in code | 20.2 | 5.2 to 5.5, another file | [engine](engines/ternary/) |
 | BitNet b1.58 2B 4T (Microsoft) | 107.5 | not measured | 27.5 with the plain computation of this program, not llama.cpp | [engine](engines/bitnet/) |
