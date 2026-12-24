@@ -2,19 +2,19 @@
 """Talk to the model in a terminal.
 
   python chat.py --weights DIR --tokenizer tokenizer.json [--lib ./libglimmer.so] [--context 16384] [--document CONTEXT]
-                 [--greedy] [--price 0] [--effort 8] [--count 4096]
+                 [--greedy] [--effort 8] [--count 4096]
 
 A reply appears while it is written, and after it its length and speed. The model reasons in private before it answers: that part is counted, not shown.
 --context: tokens that the talk can have. If memory has no room for so many it gets fewer, down to 32768, before weights have to come from the disk for every word.
 --document: the talk is about a long text whose context long/prefill.py has saved; it is loaded in seconds, and --context has to be that of the file (131072).
---price: Tilted sampling, faster and slightly off the model's distribution (glimmer.py); 0 is exact. --effort: the strength of the reasoning, as in the model's card.
+--effort: the strength of the reasoning, as in the model's card.
 /new begins a new conversation, /quit or the end of the input leaves.
 """
 import argparse, datetime, os, sys, time
 
 from tokenizers import Tokenizer
 
-from glimmer import STOP, Glimmer, Pick, Tilted, generate
+from glimmer import STOP, Glimmer, Pick, generate
 
 SYSTEM = """<|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs
 
@@ -64,7 +64,6 @@ def main():
     parser.add_argument("--context", type=int, default=16384)
     parser.add_argument("--document")
     parser.add_argument("--greedy", action="store_true")
-    parser.add_argument("--price", type=float, default=0.0)
     parser.add_argument("--effort", type=int, default=8)
     parser.add_argument("--count", type=int, default=4096)
     a = parser.parse_args()
@@ -105,7 +104,7 @@ def main():
             print("The context is full: /new begins a new conversation.")
             continue
         temperature, seed = 0.0 if a.greedy else 1.0, seed + 1
-        pick = Tilted(temperature, seed=seed, price=a.price) if a.price else Pick(temperature, seed=seed)
+        pick = Pick(temperature, seed=seed)
         screen, begin = Screen(tokenizer), time.perf_counter()
         reply = generate(engine, prompt, min(a.count, room), pick=pick, on_tokens=screen.add)
         seconds = time.perf_counter() - begin

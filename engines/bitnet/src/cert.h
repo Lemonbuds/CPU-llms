@@ -15,9 +15,11 @@
  *   <w, q> - <X_j, q> = sum_b |o_b| |q_b| xi_b,   o_b = part of w_b orthogonal to X_b,
  * and given the code each xi_b is one coordinate of an independent uniform point on a sphere in s-1 dimensions, which is
  * a mixture of Rademacher sums. The query tables are rounded with a private random offset per index and per coordinate, so
- * their errors are independent with mean zero and dominated by Rademacher variables of one rounding step. The total is
+ * their errors are independent, dominated by Rademacher variables of one rounding step, and have mean zero but for the
+ * offsets being cut off at 1 - 2^-12 (cert.py). That shifts a number by less than CUT steps, which is added to the estimates. The total is
  * below K times the root of the summed squares except with probability 4.4634 Q(K), Q the normal tail (Eaton, Pinelis).
- * What the encoder cannot equalise, and the rounding of P, is added with Cauchy-Schwarz. */
+ * What the encoder cannot equalise, and the rounding of P, is added with Cauchy-Schwarz. So is 1e-5 of the length of the query
+ * for the arithmetic in single precision that rotates it: that is an allowance, 20 times what was measured, and not proved. */
 #ifndef CERT_H
 #define CERT_H
 #include "engine.h"
@@ -25,6 +27,7 @@
 static double exact_dot(const uint16_t *e, const float *h, int d);
 
 enum { MAXP = 6 };
+#define CUT 0x1p-12f                                        /* the most that cut-off offsets shift a rounded number on average, in steps */
 typedef struct { int n, *row; float *est, *ub; } cert_list;   /* rows still alive with their estimate and upper bound */
 typedef struct { cert_list l[2]; double z; int id; long exact; char pad[64]; } cert_part;
 /* Radius factor of a query: 1 + D |p - 1/m| + sum_i W[i] v[i]. D is the largest unevenness of the error over the blocks, W[i]
@@ -93,9 +96,9 @@ static void cert_query(cert *c, pool *p) {
     for (int b = 0; b < m; b++) { __m512 a = _mm512_setzero_ps(); for (int i = 0; i < s; i += 16) { __m512 x = PS(c->q + b * s + i); a = _mm512_fmadd_ps(x, x, a); am = _mm512_max_ps(am, _mm512_abs_ps(x)); } n[b] = _mm512_reduce_add_ps(a); tot += n[b]; }
     for (int b = 0; b < m; b++) pi += (n[b] / tot - 1.0 / m) * (n[b] / tot - 1.0 / m);
     pi = sqrt(pi) * (1 + 1e-4);
-    /* tables hold floor((max + v_i) / delta + offset), offset uniform in [0, 1): unbiased, one offset per index */
+    /* tables hold floor((max + v_i) / delta + offset), one offset per index, uniform in [0, 1) but cut off at 1 - CUT: too low by less than CUT steps on average */
     float rng = 0; double base = 0; for (int t = 0; t < c->ng; t++) { if (c->mx[t] > rng) rng = c->mx[t]; base -= c->mx[t]; }
-    const __m512 iD = _mm512_set1_ps(127.0f / rng); c->delta = rng / 127.0f; c->base = (float)(base + 0.01 * c->delta);
+    const __m512 iD = _mm512_set1_ps(127.0f / rng); c->delta = rng / 127.0f; c->base = (float)(base + (0.01 + c->ng * CUT) * c->delta);
     for (int t = 0; t < c->ng; t++) {
         const __m512 mx = _mm512_set1_ps(c->mx[t]), u = _mm512_set1_ps(c->du[t]);
         for (int k = 0; k < 2; k++) {
@@ -178,7 +181,7 @@ static void cert_trim(void *v, int tid, int nth) {
             for (; x < x1; x++) { BODY } } } while (0)
 static void cert_bits(void *v, int tid, int nth) {
     cert *c = v; const cert_plane *P = &c->pl[c->cur]; cert_part *me = &c->pt[tid]; cert_list *o = &me->l[~c->cur & 1];
-    const int rb = P->lines * 64, nw = P->lines * 8, far = 4096 / rb + 1; const float R = c->r[c->cur + 1]; const __m512i one = _mm512_set1_epi8(1); float best = -INFINITY; int n = 0;
+    const int rb = P->lines * 64, nw = P->lines * 8, far = 4096 / rb + 1; const float R = c->r[c->cur + 1], cut = P->n * CUT * P->step; const __m512i one = _mm512_set1_epi8(1); float best = -INFINITY; int n = 0;
     SHARE({
         if (x + far < in->n) { const char *f = (const char *)P->rec + (size_t)in->row[x + far] * rb; for (int l = 0; l < rb; l += 64) _mm_prefetch(f + l, _MM_HINT_T0); }
         const int j = in->row[x]; const uint64_t *w = (const uint64_t *)(P->rec + (size_t)j * rb); __m512i a0 = _mm512_setzero_si512(); __m512i a1 = a0; __m512i a2 = a0; __m512i a3 = a0; const int8_t *q = P->q;
@@ -188,7 +191,7 @@ static void cert_bits(void *v, int tid, int nth) {
         }
         float hd[4]; _mm_storeu_ps(hd, _mm_cvtph_ps(_mm_loadl_epi64((const void *)w)));
         const float t2 = (float)(2 * _mm512_reduce_add_epi32(_mm512_add_epi32(_mm512_add_epi32(a0, a1), _mm512_add_epi32(a2, a3))) - P->sum) * P->step;
-        const float est = hd[0] * in->est[x] + hd[1] * t2; const float ub = est + hd[2] * R;
+        const float est = hd[0] * in->est[x] + hd[1] * t2 + fabsf(hd[1]) * cut; const float ub = est + hd[2] * R;
         if (est > best) { best = est; score_row(c, me, j); }
         o->row[n] = j; o->est[n] = est; o->ub[n] = ub; n += ub >= atomic_load_explicit(&c->thr, memory_order_relaxed);
     });

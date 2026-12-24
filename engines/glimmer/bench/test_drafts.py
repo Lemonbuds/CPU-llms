@@ -1,4 +1,4 @@
-"""Tests of the draft trees and of sampling (src/glimmer.py: best_first, Echo, Pick, Tilted). No model needed.
+"""Tests of the draft trees and of sampling (src/glimmer.py: best_first, Echo, Pick). No model needed.
 
     python bench/test_drafts.py
 """
@@ -6,7 +6,7 @@ import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import glimmer
-from glimmer import DOUBT, KEEP, WINDOW, Echo, Pick, Tilted, best_first, distribution
+from glimmer import DOUBT, KEEP, WINDOW, Echo, Pick, best_first, distribution
 
 
 def drafter(rng):
@@ -176,56 +176,6 @@ def test_known_draw(rng, cases=60, levels=15):
     print(f"known draws: the first word is the one drawn in {told:.0%} of {cases * levels} places, without the numbers in {blind:.0%}")
 
 
-def answered(rng, words=12):
-    """A small draft tree, and words and logits of a target at each of its nodes."""
-    n, tok, par, used = int(rng.integers(3, 9)), [int(rng.integers(100))], [-1], set()
-    while len(tok) < n:
-        node = int(rng.integers(len(tok))), int(rng.integers(words))
-        if node not in used:
-            used.add(node)
-            par.append(node[0])
-            tok.append(node[1])
-    z = np.sort(rng.normal(size=(n, words)) * 1.5)[:, ::-1].astype(np.float32)
-    return tok, par, np.array([rng.permutation(words) for _ in range(n)], np.int32), z
-
-
-def outcomes(tok, par, ids, z, temperature, node=0, p=1.0, new=()):
-    """Everything that a round can add to the text, with the probability that exact sampling gives it."""
-    child = {t: i for i, (q, t) in enumerate(zip(par, tok)) if q == node}
-    for t, share in zip(*(x.tolist() for x in distribution(ids[node], z[node], temperature))):
-        if t in child:
-            yield from outcomes(tok, par, ids, z, temperature, child[t], p * share, new + (t,))
-        else:
-            yield new + (t,), p * share
-
-
-def test_price(rng, cases=40, rounds=4000):
-    """Tilted against its definition: whole outcomes with probabilities in proportion to p * exp(price * tokens), and the divergence that it reports. With the
-    price 0 it is Pick."""
-    worst, stop = 0.0, (200001,)
-    for case in range(cases):
-        temperature, price = float(rng.choice([1.0, .7])), float(rng.choice([.05, .3, 1.0]))
-        round_ = answered(rng)
-        exact = dict(outcomes(*round_, temperature))
-        assert abs(sum(exact.values()) - 1) < 1e-9
-        want = np.array([p * np.exp(price * len(new)) for new, p in exact.items()])
-        want /= want.sum()
-        count, place, pick = np.zeros(len(exact)), {new: i for i, new in enumerate(exact)}, Tilted(temperature, seed=0, price=price)
-        for pick.seed in range(rounds):
-            path, new = pick.follow(*round_, 1000, 100, stop)
-            assert len(path) == len(new)
-            count[place[tuple(new)]] += 1
-        often = want > 5 / rounds
-        worst = max(worst, abs(surprise(count[often], want[often] / want[often].sum())))
-        apart = float((want * np.log(want / np.array(list(exact.values())))).sum())
-        assert abs(pick.spent / rounds - apart) < .15 * apart + 2e-3, (case, pick.spent / rounds, apart)
-        for heat in (temperature, 0.0):
-            same, free = Pick(heat, seed=5), Tilted(heat, seed=5, price=0.0)
-            assert all(same.follow(*round_, at, 100, stop) == free.follow(*round_, at, 100, stop) for at in range(200)) and abs(free.spent) < 1e-9
-    assert worst < 5, worst
-    print(f"price: {cases} trees with {rounds} rounds, at most {worst:.1f} standard deviations from the best trade of tokens against divergence")
-
-
 if __name__ == "__main__":
     rng = np.random.default_rng(1)
     test_trees(rng)
@@ -233,5 +183,4 @@ if __name__ == "__main__":
     test_copies(rng)
     test_draw(rng)
     test_known_draw(rng)
-    test_price(rng)
     test_short_draft(rng)
