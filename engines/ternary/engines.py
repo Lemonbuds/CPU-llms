@@ -13,6 +13,11 @@ def load(which, directory, library, context, tokenizer=None, **more):
     kind = getattr(module(which), which.capitalize()); return ordinary(kind)(directory, tokenizer) if directory.startswith("http") else kind(directory, context, library, tokenizer, **more)
 
 
+def words(tokenizer):
+    """The words of a model from its tokenizer.json. Since version 1.0 of the package `tokenizers` they have to be compiled, before there was no such step. Both give the same numbers."""
+    from tokenizers import Tokenizer; t = Tokenizer.from_file(tokenizer); return t.compile() if hasattr(t, "compile") else t
+
+
 def follow(call, out, when, live):
     """Runs call(), which fills out and when, and tells live(words) about ten times a second what is there."""
     result = []; t = threading.Thread(target=lambda: result.append(call())); t.start(); seen = 0

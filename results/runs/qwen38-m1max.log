@@ -1,0 +1,8 @@
+checks/speed.py, Python 3.12, tokenizers 1.0.0, 8 threads, beside other programs. 24 December 2026, about 08:50 UTC
+read 2048 tokens in 32 s, the last 2048 at 63.0 a second
+short context: story 19.8 tokens a second; 200 tokens, first after 1.0 s, 93 ms a pass of 2.2 positions, of which 1.8 are kept; words 7d097914
+short context: code 22.6 tokens a second; 200 tokens, first after 0.8 s, 191 ms a pass of 5.0 positions, of which 4.3 are kept; words 9fe9527a
+read 4096 tokens in 66 s, the last 4096 at 61.8 a second
+after 4096 tokens: story 20.3 tokens a second; 200 tokens, first after 1.1 s, 90 ms a pass of 2.1 positions, of which 1.8 are kept; words 5574f18b
+after 4096 tokens: code 20.7 tokens a second; 200 tokens, first after 1.1 s, 150 ms a pass of 3.7 positions, of which 3.1 are kept; words 994a652d
+7.9 GB of memory at most, with the weights

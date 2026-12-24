@@ -21,8 +21,8 @@ def write(words, path, total):
 
 
 if __name__ == "__main__":
-    from tokenizers import Tokenizer
-    words, total = Tokenizer.from_file(sys.argv[1]).compile(), int(sys.argv[3]); share = np.zeros(total)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); import engines
+    words, total = engines.words(sys.argv[1]), int(sys.argv[3]); share = np.zeros(total)
     for a in sys.argv[5:]:
         weight, path = a.split(":", 1); text = open(path, errors="ignore").read(); count = np.zeros(total)
         for i in range(0, len(text), 1 << 20):

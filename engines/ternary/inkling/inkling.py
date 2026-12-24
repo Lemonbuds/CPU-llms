@@ -1,7 +1,7 @@
 """Inkling 2 Mini on the CPU: loads inkling.cpp's library and talks to the model."""
 import ctypes, os, sys
 import numpy as np
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); from engines import follow
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); from engines import follow, words
 
 WORDS = 200058
 P, I, F = ctypes.c_void_p, ctypes.c_int, ctypes.c_float
@@ -30,7 +30,7 @@ class Inkling:
         if drafter: L.inkling_drafter(self.m, directory.encode())
         if tokenizer: self.read(tokenizer)
 
-    def read(self, tokenizer): from tokenizers import Tokenizer; self.words = Tokenizer.from_file(tokenizer).compile(); self.end = [self.words.token_to_id("<|content_model_end_sampling|>")]
+    def read(self, tokenizer): self.words = words(tokenizer); self.end = [self.words.token_to_id("<|content_model_end_sampling|>")]
 
     most, PARTS = 1024, PARTS
     pos = property(lambda s: s.lib.inkling_pos(s.m))

@@ -234,7 +234,7 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
 
 ## Use
 
-Needs GCC 13 or Clang 18 or later, Python with `numpy` and `tokenizers` 1.0 or later, and memory: Bonsai about 7.6 GB plus 33 KB for each token of context, Inkling about 10 GB plus 16 KB. Inkling's engine needs
+Needs GCC 13 or Clang 18 or later, Python 3.9 or later with `numpy` and `tokenizers`, and memory: Bonsai about 7.6 GB plus 33 KB for each token of context, Inkling about 10 GB plus 16 KB. Inkling's engine needs
 a processor with AVX-512 (VNNI, VBMI, BF16, GFNI) and AMX. Both are built for four threads; Bonsai for others with `-DTHREADS=8`. DIR is the full path of a new directory for the converted model, 6.5 GB for Bonsai; tokenizer.json comes from the
 original model ([Qwen 3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/tokenizer.json), [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/tokenizer.json)).
 

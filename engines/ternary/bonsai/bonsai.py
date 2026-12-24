@@ -1,7 +1,7 @@
 """Ternary Bonsai 2.5 27B (Qwen 3.8 27B in weights of three values) on the CPU: loads bonsai.cpp's library and talks to the model."""
 import ctypes, os, sys
 import numpy as np
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); from engines import follow
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); from engines import follow, words
 
 WORDS = 248320
 P, I, F = ctypes.c_void_p, ctypes.c_int, ctypes.c_float
@@ -32,7 +32,7 @@ class Bonsai:
         if drafter: L.bonsai_drafter(self.m, directory.encode())
         if tokenizer: self.read(tokenizer)
 
-    def read(self, tokenizer): from tokenizers import Tokenizer; self.words = Tokenizer.from_file(tokenizer).compile(); self.end = [self.words.token_to_id(x) for x in ("<|im_end|>", "<|endoftext|>")]
+    def read(self, tokenizer): self.words = words(tokenizer); self.end = [self.words.token_to_id(x) for x in ("<|im_end|>", "<|endoftext|>")]
 
     PARTS = PARTS
     pos = property(lambda s: s.lib.bonsai_pos(s.m))
