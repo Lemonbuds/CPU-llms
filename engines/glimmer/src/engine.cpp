@@ -1106,14 +1106,17 @@ int gx_context(Engine *e) { return e->n_ctx; }
 int gx_cap(Engine *e) { return e->cap; }                                          // positions that the context can have
 int gx_amx() { return !SOFT_TILES; }                                              // are the tile instructions the processor's own?
 // Back to the first n positions. Returns 0 if the rings no longer have what the state at position n needs: then the context has to be read again, or loaded.
-int gx_rewind(Engine *e, int n) {
+static int back_to(Engine *e, int n, bool same_bits) {
     if (n >= e->n_ctx) return 1;
     if (n == 0) e->high = 0, e->empty();
     const int b = n / Engine::FAR * Engine::FAR; const bool aged = e->compact && b < e->border;                        // some of the slots that then were in BF16 are in 8 bits now
-    if (std::max(0, n - e->window + 1) + e->ring < e->high || (aged && (b < e->coarse || b + e->fresh < e->high))) return 0;
+    if (std::max(0, n - e->window + 1) + e->ring < e->high || (aged && ((same_bits && b < e->coarse) || b + e->fresh < e->high))) return 0;
     if (aged) e->border = b;
     e->n_ctx = n; e->n_draft = std::min(e->n_draft, n); e->draft_lo = std::min(e->draft_lo, n); e->feat0 = e->n_draft; return 1;
 }
+int gx_rewind(Engine *e, int n) { return back_to(e, n, true); }                   // to the state that reading n positions gives, bit for bit
+// The same also if a number that came after position n was too large for its 8-bit grid: the grid was made coarser, and the slots before n stay rounded to it.
+int gx_back(Engine *e, int n) { return back_to(e, n, false); }
 // The drafter does without the context so far. For long prompts: it sees a window, so only the end of a prompt has to be injected.
 void gx_skip_draft(Engine *e) { e->n_draft = e->feat0 = e->draft_lo = e->n_ctx; }
 // 1: the long context takes the arithmetic of the short one (slow, a reference for tests).

@@ -64,15 +64,16 @@ In brackets the 95% range of a sample. Published scores come from other programs
 | Apple M1 and later | 16 GB | ternary Qwen 3.8 | [apple.md](docs/processors/apple.md) |
 | the same | 24 GB or more | Glimmer with Meta's 4-bit weights, or ternary Qwen 3.8 | [apple.md](docs/processors/apple.md) |
 
-For code that has to be right, Glimmer was the best of these models in our tests. Two commands try a computer:
+For code that has to be right, Glimmer was the best of these models in our tests. These commands try a computer:
 
 ```sh
 python3 engines/ternary/setup.py ~/qwen          # builds the engine, fetches PrismML's 5.9 GB, converts it: Linux or Mac
 python3 engines/glimmer/src/setup.py ~/glimmer   # the same for Glimmer with Meta's 4-bit weights: 17 GB, 24 GB of memory
+python3 engines/glimmer/src/setup.py ~/lemon-drop --set Lemonbuds/Lemon-Drop-30B-3bit   # Lemon Drop: 14.5 GB, 16 GB of memory
 ```
 
-Both need a C++ compiler and Python 3. The first has run in full on Linux only. The second was tried with one layer of the model. On a Mac, Glimmer has run
-as a whole [once so far](docs/processors/apple.md), short of memory; Qwen 3.8 has not yet, only its kernels, with the same bits as on the server.
+All need a C++ compiler and Python 3. On Linux the first and the third have run in full, and the second with one layer of the model; on a Mac, an M1 Max, [the first two models have run as a whole](docs/processors/apple.md),
+the second set up with this command. Lemon Drop has not been tried on a Mac.
 
 ## What is where
 

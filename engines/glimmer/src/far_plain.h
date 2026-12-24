@@ -230,18 +230,27 @@ struct Room {                                                                   
     alignas(128) int16_t scores[2][2][32][2][SLOTS / 2];                          // of 32 queries for a unit, and those before them: [half of the dimensions][query][slot % 2][slot / 2]
 #endif
 };
-// Asks for the lines of the next block, at every one of `calls` calls for a few.
+#ifdef __APPLE__
+enum { TOGETHER = 2 };                                                            // lines of 64 bytes that one hint brings
+#else
+enum { TOGETHER = 1 };
+#endif
+// Asks for the lines of the next block, at every one of `calls` calls for a few. The numbers stay in registers meanwhile, because a store and a load for every line add up
+// on processors that do not pass a stored number on for free.
 struct Ahead {
     Work &W;
     const int each;
-    int left = 0;                                                                 // lines of a unit from there on
-    const char *at = 0;
-    Ahead(Work &W_, int calls) : W(W_), each((W_.to_come + calls - 1) / calls) {}
+    Ahead(Work &W_, int calls) : W(W_), each(((W_.to_come + calls - 1) / calls + TOGETHER - 1) / TOGETHER * TOGETHER) {}
     FAR_AI void operator()() {
-        for (int l = 0; l < each && W.asked < W.to_come; l++, left--, W.asked++, at += 64) {
-            if (!left) at = (const char *)W.soon[W.asked / W.each], left = W.each;
-            _mm_prefetch(at, _MM_HINT_T1);
+        int asked = W.asked;
+        const int end = std::min(W.to_come, asked + each), lines = W.each;
+        while (asked < end) {
+            const int line = asked % lines, stop = std::min(lines, line + end - asked);
+            const char *const unit = (const char *)W.soon[asked / lines];
+            for (int l = line; l < stop; l += TOGETHER) _mm_prefetch(unit + 64 * l, _MM_HINT_T1);
+            asked += stop - line;
         }
+        W.asked = asked;
     }
 };
 // The weights of the queries [from, to) of S for the units of a block.

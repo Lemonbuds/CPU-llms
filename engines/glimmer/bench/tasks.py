@@ -136,8 +136,9 @@ def check(task, reply):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--tokenizer", required=True); ap.add_argument("--gsm8k", required=True); ap.add_argument("--out", required=True); a = ap.parse_args()
-    from tokenizers import Tokenizer
-    tok = Tokenizer.from_file(a.tokenizer); tok = tok.compile() if hasattr(tok, "compile") else tok; T = tasks(a.gsm8k); bos = tok.token_to_id("<|begin_of_text|>")
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+    from glimmer import open_tokenizer
+    tok = open_tokenizer(a.tokenizer); T = tasks(a.gsm8k); bos = tok.token_to_id("<|begin_of_text|>")
     for t in T: t["ids"] = [200000] + tok.encode(SYSTEM % (t["strength"], t["text"]), add_special_tokens=False).ids
     json.dump(T, open(a.out, "w"), ensure_ascii=False, indent=1)
     print(len(T), "tasks,", sum(len(t["ids"]) for t in T), "prompt tokens; special tokens:", {x: tok.token_to_id(x) for x in ("<|start|>", "<|message|>", "<|eom|>", "<|eot|>", "<|begin_of_text|>")}, tok.id_to_token(200000), tok.id_to_token(200001), tok.id_to_token(200008))

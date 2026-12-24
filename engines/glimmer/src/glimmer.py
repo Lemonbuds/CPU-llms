@@ -31,6 +31,13 @@ def free_memory():
     return min(free)
 
 
+def open_tokenizer(path):
+    """The model's tokenizer, from tokenizer.json. Version 1.0 of the package `tokenizers` compiles it before use."""
+    from tokenizers import Tokenizer
+    t = Tokenizer.from_file(path)
+    return t.compile() if hasattr(t, "compile") else t
+
+
 class Glimmer:
     def __init__(self, lib, weights, cap=4096, room=None, streamed=-1, back=2048, compact=-1, shorter=False):
         """cap: positions of context. room: bytes that the engine may take, by default what is free but for a reserve. streamed: matrices that every pass
@@ -39,7 +46,7 @@ class Glimmer:
         position instead of 13) and the faster attention for them (far.h); -1: for more than 32768 positions. It needs grids.bin beside the weights. shorter: if
         memory has no room for a context of `cap` positions beside all weights it gets fewer, down to 32768, before a pass has to read weights from the disk."""
         c = self.c = ctypes.CDLL(lib); p = ctypes.c_void_p; i = ctypes.c_int
-        for f, r, a in (("gx_open2", p, [ctypes.c_char_p, i, ctypes.c_size_t, i, i, i]), ("gx_plan", None, [p, p]), ("gx_context", i, [p]), ("gx_cap", i, [p]), ("gx_amx", i, []), ("gx_rewind", i, [p, i]), ("gx_skip_draft", None, [p]), ("gx_exact", None, [p, i]),
+        for f, r, a in (("gx_open2", p, [ctypes.c_char_p, i, ctypes.c_size_t, i, i, i]), ("gx_plan", None, [p, p]), ("gx_context", i, [p]), ("gx_cap", i, [p]), ("gx_amx", i, []), ("gx_rewind", i, [p, i]), ("gx_back", i, [p, i]), ("gx_skip_draft", None, [p]), ("gx_exact", None, [p, i]),
                         ("gx_save", None, [p, ctypes.c_char_p, i]), ("gx_load", i, [p, ctypes.c_char_p, i]), ("gx_long_calls", ctypes.c_longlong, [p]), ("gx_forward", None, [p, i, p, p, p, p, p]), ("gx_score", None, [p, i, p, p, p, p, p]), ("gx_commit", None, [p, i, p]),
                         ("gx_inject", None, [p]), ("gx_fine", None, [p, i]), ("gx_draft", None, [p, i, p, p]), ("gx_view", None, [p, i]), ("gx_ahead", None, [p, i]), ("gx_children", None, [p, i, i, ctypes.c_float, i, p, p]), ("gx_look", None, [p, p]), ("gx_many", None, [p, i, p, p, p, p, p, p]), ("gx_copy", None, [p, i, i, i, i]), ("gx_features", p, [p]), ("gx_clock", None, [p, p, i])):
             getattr(c, f).restype = r; getattr(c, f).argtypes = a
@@ -94,9 +101,11 @@ class Glimmer:
     def commit(self, nodes):
         a = np.ascontiguousarray(nodes, np.int32); self.c.gx_commit(self.e, len(a), a.ctypes.data); self.tokens += self.last[a].tolist()
 
-    def rewind(self, n=0):
-        """Back to the first n positions. False, and nothing changes, when the context is long and n is further back than the engine keeps."""
-        if not self.c.gx_rewind(self.e, n): return False
+    def rewind(self, n=0, same_bits=True):
+        """Back to the first n positions. False, and nothing changes, when the context is long and n is further back than the engine keeps. In 8 bits the older
+        positions share one grid, which becomes coarser when a number does not fit. same_bits=False: go back even if that has happened since position n; the
+        positions before n stay rounded to the coarser grid, by at most a step from what reading them again would give."""
+        if not (self.c.gx_rewind if same_bits else self.c.gx_back)(self.e, n): return False
         del self.tokens[n:]; return True
 
     def exact(self, on):
@@ -137,7 +146,7 @@ class Glimmer:
         """Make the context equal to tokens, keeping the part that it already has. Returns ids and logits after the last token."""
         n = 0
         while n < min(len(self.tokens), len(tokens) - 1) and self.tokens[n] == tokens[n]: n += 1
-        if not self.rewind(n): n = 0; self.rewind(0)
+        if not self.rewind(n) and not self.rewind(n, same_bits=False): n = 0; self.rewind(0)
         return self.prefill(tokens[n:], drafter)
 
     def prefill(self, tokens, drafter=True, on_pass=None):
@@ -282,9 +291,9 @@ class Tilted(Pick):
     After a pass the target's probabilities p are known at every node of the draft tree. So the best trade is known too, when a round is worth its tokens and
     a nat of Kullback-Leibler divergence from exact sampling costs 1 / price tokens: whole outcomes of a round are drawn with probabilities in proportion to
     p * exp(price * tokens). Node by node that is q(w) = p(w) exp(price * gain(w)) / exp(price * value), where gain(w) is 1 + the value of the node for w, or 0
-    without such a node and for a word that ends the reply, because no token follows it, and the value of a node is log(sum of p(w) exp(price * gain(w))) / price, from the leaves to the root. No token gives up more than
-    `price` nats for every token that it brings. At temperature 0 the greatest takes the place of the sum: a word may be less likely than the best one by up to
-    price * gain nats.
+    without such a node and for a word that ends the reply, because no token follows it, and the value of a node is log(sum of p(w) exp(price * gain(w))) / price,
+    from the leaves to the root. No token gives up more than `price` nats for every token that it brings. At temperature 0 the greatest takes the place of the sum:
+    a word may be less likely than the best one by up to price * gain nats.
 
     The draw has these probabilities only if the tree does not depend on its random numbers. So the drafts are not made for them here (foresee), unlike those of
     Pick, which costs a part of the gain.

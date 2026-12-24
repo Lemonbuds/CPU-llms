@@ -109,7 +109,10 @@ python3 src/setup.py ~/glimmer
 This looks at the computer, builds the engine for its processor and tests the kernels, fetches Meta's own 4-bit weights and their drafter (17 GB) in the engine's format, and opens a
 conversation of up to 131,072 tokens in the terminal. It needs Linux or a Mac with an Apple processor, a C++ compiler and 24 GB of memory, and changes nothing outside that directory. An interrupted download
 goes on where it stopped, and when everything is there the same command opens the conversation at once. It was tried on the Xeon of this work with one layer of the model, with an
-interruption, and gave the same bits as the weights of the runs below. On a Mac the whole model has run once, short of memory. The 3-bit weights, which a computer with 16 GB needs, are described in [the model card](../../models/lemon-drop-30b-3bit/README.md).
+interruption, and gave the same bits as the weights of the runs below. On an M1 Max it had everything ready after 15 and a half minutes.
+
+A computer with 16 GB needs the 3-bit weights. `python3 src/setup.py ~/glimmer --set Lemonbuds/Lemon-Drop-30B-3bit` fetches [ours](../../models/lemon-drop-30b-3bit/README.md) instead of Meta's version, 14.5 GB, and checks every file against the published checksum. The same works with any set in this format that somebody has published on Hugging Face. [rounding/convert.py](rounding/README.md) makes one, a night on this Xeon. To publish one, put the directory that
+`rounding/pack.py join` writes into a repository there: `index.txt`, `weights.bin` and the tables beside them, each file as it is.
 
 ## How it works
 
@@ -371,7 +374,19 @@ accepted tokens per pass.
   have 4 bits, as Meta's have (checksums `e43de470129606ae` with four threads and `fd83d7297a3709ed` with eight).
   On 23 December **a real M1 Max gave the same checksum** (macOS 27.2, Apple clang 21, version 82186d2). The version before did not: the C library of macOS rounds 8% of the sines that
   a context of 140,000 tokens needs differently from that of Linux, and a few cosines, powers and logarithms. Therefore the engine has its own now (`src/same.h`), equal to those of
-  Linux in all 52 million values tried. The first run of the whole model on a Mac is in [apple.md](../../docs/processors/apple.md).
+  Linux in all 52 million values tried.
+
+  **The whole model on that M1 Max**, twice on 24 December: Meta's INT4 weights, 8 threads, nine replies, prose sampled and the rest greedy (`bench/whole_model.py`), beside other programs. Both runs wrote the
+  same letters. Tokens a second, without the time for reading the question:
+
+  | | Code | English prose | After a document of 16,157 tokens |
+  |---|---:|---:|---:|
+  | Version c51e7ec, 0.39 GB of the weights read from the disk in every pass | 5.6 to 7.0 | 4.1 to 7.4 | prose 4.9, code 6.1 |
+  | Version 991179d, all 15.0 GB in memory, while macOS had memory to spare | 14.6 and 16.7 | 6.0 and 8.6 | |
+  | The same run, while macOS compressed memory | 1.9 | 3.3 | prose 1.1, code 1.1 |
+
+  A round took 241 to 343 ms in the good minutes and 0.55 to 3.7 seconds in the bad ones, in which the system unpacked up to 5.4 GB of compressed memory for every round. The engine reads its
+  weights in a circle, so when other programs need memory, macOS compresses just what is needed next. The document was read at 37 and at 30 tokens a second.
 
   Times on that M1 Max on 24 December (`bench/machine.cpp`, version 16155ca, 8 threads), in milliseconds for 52 layers and the output matrix. Other programs were running, so these are the best passes of each kind. The checksums were right.
 
@@ -383,6 +398,7 @@ accepted tokens per pass.
   | the same with version 159f71f, before `src/direct.h` and `src/apple.h` | 314 | | 641 | 1,099 | 6,400 |
   | 4-bit weights, after 131,072 tokens, version 257ce3f (weights in one stream, stages; see below) | 161 | 325 | 548 | 1,033 | 4,800 |
   | the same with version b1e9574 (the search on the matrix unit) | 191 | 360 | 573 | 984 | 4,763 |
+  | the same with version 8469f46 (finer pieces) | 151 | 197 | 339 | 630 | 2,824 |
 
   So a Mac with room for them is better off with the 4-bit weights. One thread alone multiplies a block of 8,192 of them with 1, 4, 8 and 16 positions in 111, 240, 421 and 817 ns, which is
   90% to 94% of what the instructions allow. In a whole pass with 4 positions it takes a thread 610 to 700 ns. The reason is where the weights of a block lie: in 16 places of memory far
@@ -397,11 +413,10 @@ accepted tokens per pass.
   | Weights from one place, block after block | 231 | 313 | 493 |
 
   From one place the memory brings 105 GB a second while the cores compute, and with 8 positions fetching costs hardly anything. So on ARM the loader now puts the weights of a block
-  together (`ONE_STREAM` in `src/codes.h`). In the table of whole passes above only the last two lines have that.
+  together (`ONE_STREAM` in `src/codes.h`). In the table of whole passes above only the last three lines have that.
 
   It did not make the passes of those lines faster, and `./kernel_speed clock` shows one reason: **the clock of the cores is not the same from hour to hour.** One thread computes at 3.05 GHz and
-  four at 2.4 to 2.7. Eight went down to 1.06 within a second in one run and then stayed at 1.5 to 1.75. In another one, an hour later, they stayed at 2.5 to 2.7. Power is the likely reason. The other one is that other programs take the threads off their cores for a part of the time. Counted in
-  cycles a pass is where it should be. At the full clock and with nothing else running a pass with four positions would take about 190 to 230 ms.
+  four at 2.4 to 2.7. Eight went down to 1.06 within a second in one run and then stayed at 1.5 to 1.75. In another one, an hour later, they stayed at 2.5 to 2.7. Power is the likely reason. The other one is that other programs take the threads off their cores for a part of the time. In a quieter hour with full power the cores stayed at 2.9 GHz, and the middle of the passes with four positions was 222 ms instead of 493. The code was not the same either, so this fits the explanation and does not prove it.
 
   Apple's processors have a matrix unit beside each group of fast cores. `src/apple.h` uses it for passes of more than 16 positions with 4-bit weights, so for the reading of a text, not
   for writing. The sums of a group fit into its numbers of 16 bits nearly always, and `src/apple.h` knows beforehand when they do not, so the results are the same bit for bit, as the
@@ -414,8 +429,13 @@ accepted tokens per pass.
   unit. In passes that read a text the threads work 16% less for the weights since then (four layers, 189 and 158 ms, both beside other programs).
 
   The scores of the long search come from the unit since version b1e9574. The threads' work for a long layer went from 7.2 to 4.4 ms with four positions, and from 199 to 103 ms with the 96 of a
-  text that is read. But with four positions a thread had only one piece of that work, and then waited 3.2 ms on average for the slowest one. So the pieces are finer now, which has not been measured
-  yet, and neither has the unit for passes of 4 to 16 positions, which `bench/machine.cpp` now times too.
+  text that is read. But with four positions a thread had only one piece of that work, and then waited 3.2 ms on average for the slowest one. Version 8469f46 cuts it finer: the work grew from 9.3
+  to 10.6 million cycles a thread, because every piece fetches the same keys and values again, and the waiting fell from 6.8 to 2.9 million. The hints that fetch the next piece now keep their
+  counters in registers instead of memory, and one of them brings the 128 bytes of a line of Apple's second cache. On the Xeon without its matrix unit that saves 1% to 4% of the search. On a Mac
+  it has not been timed.
+
+  With 4, 8 and 16 positions in a pass the unit is no help for the weights: four layers of them took 36, 38 and 42 ms with it and 10, 17 and 33 without. It always multiplies 32 by 32 numbers, and
+  most of them would be empty.
 - Beside other programs: at a barrier all threads wait for the last one, and a pass of the 52 layers has about 700 barriers. One other busy program on this machine takes an eighth of it, but it
   pushes one thread off its core for milliseconds at a time, and all others wait. So without AMX a pass of the target now goes in stages (`src/stages.h`, `src/free_pass.h`; the idea is from
   `inkling/stages.h` of the ternary engines). A stage is cut into pieces. A thread computes a piece in memory of its own, and the first one that has it puts it into its place. Whoever finds
@@ -445,7 +465,8 @@ accepted tokens per pass.
 
 ## Files
 
-- `src/setup.py`: everything from a copy of this repository to a conversation, in one command.
+- `src/setup.py`: everything from a copy of this repository to a conversation, in one command. `src/ready.py` fetches a set of weights that somebody has published in the engine's format,
+  `src/hub.py` files from Hugging Face in general, and `bench/test_ready.py` tests that without the network.
 - `src/codes.h`: the formats, their encoders and decoders. `src/convert.py`, `convert.cpp`, `checkpoint.py`: from the published files to
   the engine's files. `src/symbols.py`: makes the table of frequent pairs.
 - `src/far.h`: attention over a long context, `src/far_plain.h` the same for processors without AMX, `src/apple_unit.h` the matrix unit of Apple's processors, `src/test_far.cpp` its test, `src/grids.bin` where its grids start. `src/test_window.cpp`: test of the local layers' attention beside a long context. `long/`: work and results at 128K.

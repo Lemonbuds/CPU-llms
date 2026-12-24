@@ -155,10 +155,10 @@ def main():
         os.execv(own, [own, os.path.abspath(__file__), *sys.argv[1:]])
     sys.path.insert(0, SRC)
     from chat import QUESTION, SYSTEM
-    from glimmer import Glimmer
+    from glimmer import Glimmer, open_tokenizer
     watcher = subprocess.Popen([sys.executable, os.path.abspath(__file__), directory, "--watch", str(os.getpid()), "--battery", str(a.battery)])
     try:
-        tokenizer = tokenizers.Tokenizer.from_file(os.path.join(directory, "tokenizer.json")); tokenizer = tokenizer.compile() if hasattr(tokenizer, "compile") else tokenizer      # before the engine, which then knows how much memory is left for it
+        tokenizer = open_tokenizer(os.path.join(directory, "tokenizer.json"))      # before the engine, which then knows how much memory is left for it
         encode = lambda text: tokenizer.encode(text, add_special_tokens=False).ids
         with open(TASKS) as f:
             tasks = json.load(f)

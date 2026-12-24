@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Texts, checks and speeds of one or more runs of run_tasks.py.   python grade.py --tokenizer tokenizer.json --tasks tasks.json RUN.json ... [--texts DIR]"""
-import argparse, collections, json, os
+import argparse, collections, json, os, sys
 import numpy as np
-from tokenizers import Tokenizer
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+from glimmer import open_tokenizer
 from tasks import check
 ap = argparse.ArgumentParser(); ap.add_argument("--tokenizer", required=True); ap.add_argument("--tasks", required=True); ap.add_argument("--texts", default=""); ap.add_argument("runs", nargs="+")
-a = ap.parse_args(); tok = Tokenizer.from_file(a.tokenizer); tok = tok.compile() if hasattr(tok, "compile") else tok; T = {t["name"]: t for t in json.load(open(a.tasks))}
+a = ap.parse_args(); tok = open_tokenizer(a.tokenizer); T = {t["name"]: t for t in json.load(open(a.tasks))}
 for f in a.runs:
     d = json.load(open(f)); R = d["runs"]; score = collections.defaultdict(list); speed = collections.defaultdict(lambda: [0, 0.0]); ended = 0
     for r in R:

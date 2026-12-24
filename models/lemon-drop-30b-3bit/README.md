@@ -31,6 +31,15 @@ its weights have other values than any version that Meta published, and a format
 
 Linux on an x86 processor. A Xeon with AMX (Sapphire Rapids or later) is what it was made for; with AVX-512 or AVX2 it runs, but slower. With 24 GB of memory or more, or on a Mac, Meta's 4-bit weights are the better choice: the engine's `setup.py` fetches them.
 
+One command builds the engine, tests its kernels, fetches these weights (14.5 GB), checks them and opens a conversation. It needs a C++ compiler, g++ 13 or later:
+
+```sh
+git clone https://github.com/Lemonbuds/CPU-llms
+python3 CPU-llms/engines/glimmer/src/setup.py ~/glimmer --set Lemonbuds/Lemon-Drop-30B-3bit
+```
+
+The same by hand:
+
 ```sh
 git clone https://github.com/Lemonbuds/CPU-llms && cd CPU-llms/engines/glimmer/src
 g++ -O3 -march=native -std=c++17 -shared -fPIC engine.cpp -o libglimmer.so -lpthread     # g++ 13 or later

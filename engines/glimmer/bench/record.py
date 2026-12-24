@@ -22,7 +22,7 @@ import numpy as np
 
 here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parent / "src")]
-from glimmer import STOP, Glimmer, Pick, free_memory
+from glimmer import STOP, Glimmer, Pick, free_memory, open_tokenizer
 from tasks import SYSTEM
 
 PASS = 96                                                                          # most tokens in a pass
@@ -69,8 +69,7 @@ class Text:
 
 
 def prompts(a):
-    from tokenizers import Tokenizer
-    tokenizer, out = Tokenizer.from_file(a.tokenizer), []; tokenizer = tokenizer.compile() if hasattr(tokenizer, "compile") else tokenizer
+    tokenizer, out = open_tokenizer(a.tokenizer), []
     for p in map(json.loads, open(a.prompts)):
         p["ids"] = [200000] + tokenizer.encode(SYSTEM % (p.get("strength", 8), p["text"]), add_special_tokens=False).ids
         p.setdefault("temperature", 0.0 if a.greedy_every and p["id"] % a.greedy_every == 0 else 1.0)

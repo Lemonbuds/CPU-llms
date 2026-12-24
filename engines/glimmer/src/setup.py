@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """From a copy of this repository to a conversation with Muse Glimmer 1.5, in one command, on Linux or on a Mac with an Apple processor.
 
-  python3 setup.py DIR [--context 131072] [--threads N] [--look] [--no-chat]
+  python3 setup.py DIR [--set OWNER/NAME] [--context 131072] [--threads N] [--look] [--no-chat]
 
 DIR gets everything that is not in the repository, 16 GB in all: numpy and tokenizers in a Python environment of their own, the engine built for this
 processor, and the model, which is read from Hugging Face (17 GB) and written in the engine's format. The model is Meta's own 4-bit version with its
 drafter, not rounded any further. The computer needs 24 GB of memory for that, and a C++ compiler.
+
+--set: instead of Meta's 4-bit version, weights that somebody has published on Hugging Face in the engine's format, such as a 3-bit set for a computer with
+16 GB. OWNER/NAME@REVISION takes them as they were at that commit.
 
 If it is interrupted, the same command goes on where it stopped. When everything is there it opens the conversation at once. --look only tells what it
 found and what it would do. --threads: 2 to 31; without it, one for every fast core.
@@ -13,9 +16,10 @@ found and what it would do. --threads: 2 to 31; without it, one for every fast c
 import argparse, glob, hashlib, json, os, platform, re, shutil, ssl, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODEL_GB, ENGINE_GB, MEMORY_GB = 15.5, 16, 20                                         # on the disk; in memory with a full context; what a computer must have
+META = {"weights.bin": 15.1e9, "embed.bin": .7e9}                                    # the files of Meta's 4-bit version in the engine's format, bytes
+CONTEXT, SYSTEM = 1e9, 2e9                                                          # memory beside the weights: for the context and the work, and for the system
 KNOWN = ssl.get_default_verify_paths()
-NEEDS = ("numpy", "tokenizers") + (() if KNOWN.cafile or KNOWN.capath else ("certifi",))      # checkpoint.py takes the authorities for https from there if this Python knows none
+NEEDS = ("numpy", "tokenizers") + (() if KNOWN.cafile or KNOWN.capath else ("certifi",))      # hub.py takes the authorities for https from there if this Python knows none
 AGAIN = "GLIMMER_SETUP_AGAIN"                                                       # this program has started itself with the Python in DIR
 
 
@@ -101,23 +105,45 @@ class Setup:
     def __init__(self, a):
         self.a, self.computer, self.dir = a, Computer(), os.path.abspath(a.dir)
         self.threads, self.helpers = self.computer.threads(a.threads)
-        self.model, self.tokenizer = os.path.join(self.dir, "model"), os.path.join(self.dir, "tokenizer.json")
+        self.model, self.tokenizer = os.path.join(self.dir, "set-" + a.set.replace("/", "-") if a.set else "model"), os.path.join(self.dir, "tokenizer.json")
+        self.there = os.path.exists(os.path.join(self.model, "index.txt"))
+        self.ready = None
+
+    def sizes(self):
+        """Bytes on the disk by file: all files of the model, and those that are there already."""
+        there = {os.path.basename(f): os.path.getsize(f) for f in glob.glob(os.path.join(self.model, "*"))}
+        if self.there:
+            return there, there
+        if not self.a.set:
+            return META, there
+        set_ = self.published()
+        return {n: set_.size(n) for n in set_.names}, {n: set_.arrived(n) for n in set_.names}
+
+    def memory(self, files):
+        """Bytes in memory when the model runs. Of the embeddings only the few that a text needs are read."""
+        return sum(n for name, n in files.items() if not name.startswith("embed")) + CONTEXT
 
     def look(self):
-        c = self.computer
-        at = self.dir
-        while not os.path.exists(at):
-            at = os.path.dirname(at)
-        free, there = shutil.disk_usage(at).free / 1e9, os.path.exists(os.path.join(self.model, "index.txt"))
-        have = sum(os.path.getsize(f) for f in glob.glob(os.path.join(self.model, "*"))) / 1e9
-        print(f"This computer: {c.name}, {c.cores} fast cores, {c.memory / 1e9:.0f} GB of memory, {c.unused() / 1e9:.0f} of them unused now. {free:.0f} GB are free on the disk of {self.dir}")
-        print(f"The engine will run with {self.threads + self.helpers} threads, built by {c.compiler} {' '.join(c.flags)}.", "The model is there." if there else f"{max(0, MODEL_GB - have):.0f} GB of the model are still missing.")
-        if c.memory / 1e9 < MEMORY_GB and not self.a.layers:
-            fail("The 4-bit weights need a computer with 24 GB of memory. With less, a part of them would be read from the disk for every word.")
-        if not there and free < MODEL_GB - have + 1 and not self.a.layers:
-            fail(f"{MODEL_GB - have + 1:.0f} GB of free disk are needed.")
+        c, at = self.computer, self.dir
+        print(f"This computer: {c.name}, {c.cores} fast cores, {c.memory / 1e9:.0f} GB of memory, {c.unused() / 1e9:.0f} of them unused now.")
+        print(f"The engine will run with {self.threads + self.helpers} threads, built by {c.compiler} {' '.join(c.flags)}.")
         if not ask(c.compiler, "--version"):
             fail("There is no C++ compiler. This installs one:", c.advice)
+        try:
+            files, there = self.sizes()
+        except ImportError:                                                       # no authorities for https yet: this program looks again when it has started itself with the Python in DIR
+            return
+        while not os.path.exists(at):
+            at = os.path.dirname(at)
+        free, missing = shutil.disk_usage(at).free, max(0, sum(files.values()) - sum(there.values()))
+        print("The model is there." if self.there else f"{missing / 1e9:.0f} GB of the model are still missing, and {free / 1e9:.0f} GB are free on the disk of {self.dir}")
+        if self.a.layers:
+            return
+        if c.memory < self.memory(files) + SYSTEM:
+            fail(f"The model needs {self.memory(files) / 1e9:.0f} GB of memory for itself. On this computer a part of it would be read from the disk for every word.",
+                 "" if self.a.set else "Meta's 4-bit version is for computers with 24 GB.")
+        if not self.there and free < missing + 1e9:
+            fail(f"{missing / 1e9 + 1:.0f} GB of free disk are needed.")
 
     def python(self):
         """This Python if it has what is needed, or one in DIR that gets it. Nothing outside DIR changes."""
@@ -154,9 +180,19 @@ class Setup:
         with open(note, "w") as f:
             f.write(state)
 
+    def published(self):
+        """The set of --set as Hugging Face lists it."""
+        if not self.ready:
+            from ready import Ready
+            self.ready = Ready(self.a.set, self.model)
+        return self.ready
+
     def fetch(self):
-        if not os.path.exists(os.path.join(self.model, "index.txt")):
+        if not self.there:
             print("Fetching the model. This can be interrupted: the same command goes on from there.", flush=True)
+        if not self.there and self.a.set:
+            self.published().run()
+        elif not self.there:
             done = subprocess.run([sys.executable, os.path.join(HERE, "convert.py"), "--lib", os.path.join(self.dir, "libconvert.so"), "--out", self.model,
                                    "--plain", "--drafter-bits", "4", "--threads", str(self.threads), *(["--layers", str(self.a.layers)] if self.a.layers else [])])
             if done.returncode:
@@ -168,7 +204,7 @@ class Setup:
             os.replace(self.tokenizer + ".new", self.tokenizer)
 
     def run(self):
-        if AGAIN not in os.environ:
+        if AGAIN not in os.environ or self.a.set and not self.there:
             self.look()
         if self.a.look:
             return
@@ -180,14 +216,16 @@ class Setup:
         if self.a.no_chat:
             print("Everything is there. This opens a conversation:\n" + " ".join(chat))
         else:
-            if self.computer.unused() / 1e9 < ENGINE_GB:
-                print(f"Other programs hold much of the memory. The engine takes up to {ENGINE_GB} GB, so it will be slow unless some of them are closed.", flush=True)
+            files = {os.path.basename(f): os.path.getsize(f) for f in glob.glob(os.path.join(self.model, "*"))}
+            if self.computer.unused() < self.memory(files):
+                print(f"Other programs hold much of the memory. The engine takes up to {self.memory(files) / 1e9:.0f} GB, so it will be slow unless some of them are closed.", flush=True)
             os.execv(chat[0], chat)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dir")
+    parser.add_argument("--set", help="OWNER/NAME of ready weights on Hugging Face")
     parser.add_argument("--context", type=int, default=131072, help="tokens that a conversation can have; they take their memory, 1 GB for 131072, only as they come")
     parser.add_argument("--threads", type=int)
     parser.add_argument("--look", action="store_true")

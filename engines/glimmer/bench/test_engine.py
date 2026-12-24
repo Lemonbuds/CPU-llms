@@ -12,6 +12,8 @@
    if the context gives up memory first.
 7. Several contexts that share their passes, and the first part of whose texts is copied from one to the others, get the logits and the inputs of the drafter
    that each gets alone.
+8. A question behind a long text is answered without reading the text again, even if a grid of the 8-bit cache has become coarser since. Then the logits are
+   not equal bit for bit to those of a new context, but close.
 
 1 to 5 with the 16-bit cache of short contexts, with the 8-bit cache of long ones and with packed units of 6 bits. The texts are random tokens, with passages that occur twice, in
 messages.
@@ -234,6 +236,37 @@ def test_many(lib, weights):
     return f"{parts} contexts, {sum(map(len, texts))} positions in {passes} passes"
 
 
+def test_back(lib, weights):
+    finer, rng, seen = tempfile.mkdtemp(), np.random.default_rng(5), []
+    try:
+        for name in os.listdir(weights):
+            if name != "grids.bin":
+                os.symlink(os.path.realpath(os.path.join(weights, name)), os.path.join(finer, name))
+        grids = np.fromfile(os.path.join(weights, "grids.bin"), np.float32).reshape(-1, 3, 128)      # a layer and head: steps a unit of keys, of values, means of keys
+        grids[:, :2] *= 1.5                                                        # so fine that many numbers do not fit
+        grids.tofile(os.path.join(finer, "grids.bin"))
+        g, tokens = Glimmer(os.path.abspath(lib), finer, 16384, room=int(3.2e9), compact=1), text(rng, 6000)
+        for start in range(700, 5000, 400):
+            g.rewind(0)
+            g.prefill(tokens[:start], drafter=False)
+            g.prefill(tokens[start:start + 700], drafter=False)
+            if g.c.gx_rewind(g.e, start):                                          # no grid has changed: that is what the other tests are about
+                continue
+            question, read_, forward = tokens[5900:5930], [], g.forward
+            g.forward = lambda part, *more, **other: read_.append(len(part)) or forward(part, *more, **other)
+            ids, z = g.prompt(tokens[:start] + question, drafter=False)
+            assert sum(read_) == len(question), (start, read_)
+            g.forward = forward
+            g.rewind(0)
+            ids2, z2 = g.prefill(tokens[:start] + question, drafter=False)
+            anew = dict(zip(ids2[0].tolist(), z2[0].tolist()))
+            seen.append(max(abs(x - anew[i]) for i, x in zip(ids[0].tolist(), z[0].tolist()) if i in anew))
+        assert len(seen) > 2 and max(seen) < .3, seen
+    finally:
+        shutil.rmtree(finer)
+    return f"{len(seen)} questions behind up to 4,700 tokens, logits up to {max(seen):.3f} from those of a new context"
+
+
 CASES = {"short": (2048, 100), "0": (4096, 700), "1": (16384, 4000), "66": (16384, 4000)}     # positions of the cache, tokens of the text; "1" has the 8-bit cache, "66" packed units of 6 bits (any of 44 ... 66 can be asked for by name)
 
 
@@ -262,7 +295,9 @@ if __name__ == "__main__":
         print(f"less room than the weights need: {test_room(*sys.argv[1:3])}, equal")
     elif len(sys.argv) > 3 and sys.argv[3] == "many":
         print(f"several contexts in a pass: {test_many(*sys.argv[1:3])}, equal")
+    elif len(sys.argv) > 3 and sys.argv[3] == "back":
+        print(f"back although a grid is coarser: {test_back(*sys.argv[1:3])}")
     elif len(sys.argv) > 3:
         main(*sys.argv[1:4])
     else:                                                                         # an engine for each case, in a process of its own
-        sys.exit(any([subprocess.run([sys.executable, *sys.argv, case]).returncode for case in (*CASES, "room", "many")]))
+        sys.exit(any([subprocess.run([sys.executable, *sys.argv, case]).returncode for case in (*CASES, "room", "many", "back")]))

@@ -19,7 +19,7 @@
 #endif
 
 namespace apple {
-[[maybe_unused]] static bool off = false, empty = false;                            // to measure what it is good for: without it, and with calls of product() that do nothing
+[[maybe_unused]] static bool off = false;                                           // to measure what it is good for
 #ifndef APPLE_IN_SOFTWARE
 #define APPLE_OP(op, x) __asm__ volatile(".word (0x201000 + (%0 << 5) + 0%1 - ((0%1 >> 4) * 6))" : : "i"(op), "r"((uint64_t)(x)) : "memory")      // the number of the register that holds the operand is a part of the instruction
 APPLE_AI void ldx(uint64_t x) { APPLE_OP(0, x); }
@@ -72,7 +72,6 @@ enum { LARGEST_SUM = 32767 };                                                   
 // x, y, z begin at multiples of 128 bytes, and no sum on the way may leave 16 bits.
 APPLE_AI void product(int16_t *z, int pieces, int inputs, const int8_t *x, const int8_t *y, int odd) {
     enum : uint64_t { BYTES = 3ull << 60, FRESH = 1ull << 27, PAIR = 1ull << 62, SECOND = 1ull << 20, X = 1ull << 10 };      // SECOND: into the odd rows of the unit
-    if (__builtin_expect(empty, 0)) return;
     for (int piece = 0; piece < pieces; piece++, x += inputs * 64, y += inputs * 64, z += 64 * 32) {
         for (int k = 0; k < inputs; k += 2) {                                     // two at a time, in one of four pairs of registers in turn
             const uint64_t to = PAIR | (uint64_t)(k / 2 % 4) << 57, at = k / 2 % 4 * 128, o = BYTES | at * X | (at + (uint64_t)odd) | (k ? 0 : FRESH), next = (o & ~FRESH) + 64 * X + 64;

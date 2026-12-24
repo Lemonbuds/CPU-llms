@@ -82,12 +82,12 @@ class Context(Glimmer):
     def _cut(self, n):
         del self.tokens[n:], self.at[n:], self.slot[n:], self.turned[n:], self.drafted[n:]; self.synced = min(self.synced, n)
 
-    def rewind(self, n=0):
+    def rewind(self, n=0, same_bits=True):
         """Back to the first n positions, any n. Within the engine's own reach nothing is loaded."""
         if n >= len(self.tokens): return True
         if self.lib and self.tier and self.compact and len(self.tokens) - n >= self.LEAST: self._sync(True); self.c.gx_flat(self.e, 0, 0); self._shelve(n, len(self.tokens))
         if n == 0 or not self.tier:
-            ok = super().rewind(n)
+            ok = super().rewind(n, same_bits)
             if ok: self._cut(n); n or self.c.gx_shift(self.e, 0)
             return ok
         if self.c.gx_rewind(self.e, n): self._cut(n); return True

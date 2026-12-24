@@ -12,9 +12,7 @@ A reply appears while it is written, and after it its length and speed. The mode
 """
 import argparse, datetime, os, sys, time
 
-from tokenizers import Tokenizer
-
-from glimmer import STOP, Glimmer, Pick, Tilted, generate
+from glimmer import STOP, Glimmer, Pick, Tilted, generate, open_tokenizer
 
 SYSTEM = """<|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs
 
@@ -69,7 +67,7 @@ def main():
     parser.add_argument("--count", type=int, default=4096)
     a = parser.parse_args()
 
-    tokenizer = Tokenizer.from_file(a.tokenizer); tokenizer = tokenizer.compile() if hasattr(tokenizer, "compile") else tokenizer                                    # before the engine, which then knows how much memory is left for it
+    tokenizer = open_tokenizer(a.tokenizer)                                         # before the engine, which then knows how much memory is left for it
     encode = lambda text: tokenizer.encode(text, add_special_tokens=False).ids
     engine = Glimmer(a.lib, a.weights, a.context, back=0 if a.document else 2048, shorter=not a.document)
     streamed = engine.plan()["read from the disk every pass, bytes"]

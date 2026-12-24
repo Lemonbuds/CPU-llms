@@ -7,7 +7,7 @@
 // steps of four slots have one for a given query, as it is for real ones on average. Prints nanoseconds for 4 queries and 64 slots, which are 32,768 products for the scores and as many for the
 // values: the best and the middle run of a thread, and the middle one divided by the number of threads. Short runs, so that some of them are not disturbed on a busy computer.
 //
-// On Apple's processors also without the matrix unit, with products that are not done, which leaves the core's own work, and the products alone.
+// On Apple's processors also without the matrix unit, and the products alone that are handed to the unit. What is left of the search is about the core's own work.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -76,7 +76,7 @@ struct Worker {
     }
 };
 
-enum Kind { SEARCH, BY_CORE, OWN_WORK, PRODUCTS };
+enum Kind { SEARCH, BY_CORE, PRODUCTS };
 #if APPLE_UNIT
 // The products that a search hands to the unit, and nothing else.
 static void products(Worker &w, int queries) {
@@ -94,7 +94,7 @@ static void measure(const Data &data, std::vector<std::unique_ptr<Worker>> &work
     std::atomic<int> ready{0};
     std::vector<std::thread> all;
 #if APPLE_UNIT
-    apple::off = kind == BY_CORE, apple::empty = kind == OWN_WORK;
+    apple::off = kind == BY_CORE;
 #endif
     const Counters before = Counters::now();
     const double start = now();
@@ -143,7 +143,6 @@ int main() {
         measure(data, workers, t, 4, SEARCH, unit ? "with the matrix unit" : "the search");
         if (!unit) continue;
         measure(data, workers, t, 4, BY_CORE, "   by the core alone");
-        measure(data, workers, t, 4, OWN_WORK, "   the core's own work");
         measure(data, workers, t, 4, PRODUCTS, "   the products");
     }
     for (int positions : {1, 2, 8, 16}) measure(data, workers, THREADS, positions, SEARCH, unit ? "with the matrix unit" : "the search");
