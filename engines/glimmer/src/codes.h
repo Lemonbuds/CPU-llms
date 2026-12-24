@@ -41,6 +41,9 @@
 enum Code { PACKED, TABLED, COARSE, BOOK };
 enum { SET = 8, LITERALS = 12, FREQUENT = 128 - LITERALS, MOST_PATCHES = 255 };
 enum { COMPACT = 2 + 96, WIDE = 2 + 128, PATCHES = 32, LITERAL_BYTES = PATCHES + 1, MOST_RECORD = WIDE + LITERAL_BYTES + 64 * LITERALS + 3 * MOST_PATCHES };
+// A thread that comes back late to its work (stages.h) may find anything in place of weights that come from the disk. ANY_RECORD: the longest that any bytes can be taken for if
+// they are no record; BEYOND: so much room behind the weights is enough for a lot of such records.
+enum { ANY_RECORD = WIDE + LITERAL_BYTES + 64 * 15 + 3 * MOST_PATCHES, BEYOND = 1 << 20 };
 enum { TAIL = 64 };                                                               // zeros after the last record of a matrix: the kernels read whole vectors
 // Bytes of the scales and offsets in a record; PATCHES, LITERAL_BYTES: places after them. BOOK has scales only.
 AI int side_bytes(int code, const uint8_t *record) { const bool wide = record[1] & 0x80; return code == BOOK ? wide ? 66 : 50 : wide ? WIDE : COMPACT; }

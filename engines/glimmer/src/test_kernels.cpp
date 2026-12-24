@@ -1,5 +1,6 @@
 // The codes and the matrix products against plain loops, bit for bit: four codes, 1 to 96 positions, sets of eight and of four strips. Before them the tile
 // products of BF16 numbers that the attention uses, with 1 to 16 rows.
+// At the end products with anything in place of the weights, which have to stay inside the memory that the engine keeps for weights from the disk.
 //   g++ -O3 -march=native -std=c++17 test_kernels.cpp -o test_kernels && ./test_kernels
 #include <algorithm>
 #include <cmath>
@@ -7,6 +8,8 @@
 #include <cstdlib>
 #include <random>
 #include "sweep.h"
+#include <sys/mman.h>
+#include <unistd.h>
 
 template <class X> static X *lines(size_t n) { X *p = (X *)aligned_alloc(4096, (n * sizeof(X) + 4095) & ~4095ul); memset((void *)p, 0, n * sizeof(X)); return p; }
 
@@ -29,6 +32,34 @@ static long floats_wrong(long &checked) {
         checked += 16 * n;
     }
     return wrong;
+}
+
+// A thread that comes back late (stages.h) finds anything in the slot of its matrix. It may compute anything then, but it must not leave the slot and the room behind it: here
+// they end where no memory follows, and a step too far ends the program. The largest lots of the model, with any bytes, and with those that make every record as long as possible.
+static void anything(const uint8_t *symbol) {
+    std::mt19937_64 rng(9);
+    const size_t page = sysconf(_SC_PAGESIZE);
+    for (int code : {PACKED, TABLED, COARSE, BOOK}) for (const auto &shape : {std::pair<int, int>{26, 32}, {78, 8}, {16, 8}}) for (bool long_ones : {false, true}) {
+        const int groups = shape.first, strips = shape.second, records = strips / 2 * groups, sets = strips / SET;
+        const size_t gap = stream_gap(code, records), side = gap * streams(code), least = code == BOOK ? 50 : COMPACT, bytes = side + 4 * sets + records * least;
+        const size_t room = (bytes + BEYOND + page - 1) / page * page;
+        uint8_t *const memory = (uint8_t *)mmap(0, room + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0), *const q = memory + (room - BEYOND - bytes) / 4096 * 4096;
+        if (memory == MAP_FAILED || mprotect(memory + room, page, PROT_NONE)) { puts("no memory"); exit(1); }
+        for (size_t i = 0; i < room; i += 8) { const uint64_t x = long_ones ? ~0ull : rng(); memcpy(memory + i, &x, 8); }
+        std::vector<uint32_t> at;
+        for (int s = 0; s < sets; s++) at.push_back(4 * sets + s * (records / sets) * least);
+        Weights w; w.code = code; w.groups = groups; w.q = q; w.lie(gap); w.side = q + side; w.at = at.data();
+        for (int M : {1, 5, 16, 40, 96}) {
+            Acts A; A.groups = groups; A.q = lines<int8_t>(Acts::codes(M, groups)); A.f = lines<float>(Acts::floats(M, groups));
+            for (int m = 0; m < M; m++) for (int b = 0; b < groups; b++) { float x[256]; for (auto &v : x) v = (float)(int8_t)rng(); quantize(x, A, m, b); }
+            std::vector<float> y((size_t)M * 16 * strips);
+            const apple::Same same;
+            sweep(symbol, w, 0, strips, A, M, y.data(), 16 * strips);
+            free(A.q); free(A.f);
+        }
+        munmap(memory, room + page);
+    }
+    puts("anything in place of weights from the disk: every product stayed inside its memory");
 }
 
 int main() {
@@ -106,5 +137,6 @@ int main() {
         free(q); free(one); free(records); if (code == BOOK) rng = rng_before, normal = normal_before;
     }
     }
+    anything(T.symbol);
     printf("%ld outputs checked, %ld wrong\n", checked, wrong); return wrong != 0;
 }

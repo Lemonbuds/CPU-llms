@@ -948,10 +948,22 @@ struct Engine {                                                                 
         }
         if (full) madvise(buffer, pages(order[0]->bytes), MADV_DONTNEED);
         if (most) {
-            uint8_t *const slots = (uint8_t *)huge(most * Stream::SLOTS); weights_bytes = most * Stream::SLOTS;
+            // A thread that comes back late to a stage that is over (stages.h) may find another matrix in the slot. What it computes is thrown away, but its way through the weights
+            // must not lead out of the slots: so the starts of the records do not come from there, and behind the last slot there is room for a piece whose records are all taken
+            // for the longest ones.
+            static_assert(32 / 2 * (D / 256) * ANY_RECORD <= BEYOND && SET / 2 * (F / 256) * ANY_RECORD <= BEYOND, "");      // double blocks of a lot
+            uint8_t *const slots = (uint8_t *)huge(most * Stream::SLOTS + BEYOND); weights_bytes = most * Stream::SLOTS;
+            const auto starts = [&](const Stored &x) {                              // where the records of each set begin, from the file; they stay in memory
+                const size_t n = 4 * ((x.n_out / 16 + SET - 1) / SET), at = x.at + x.side, page = at & ~(size_t)4095, bytes = pages(at + n - page);
+                uint8_t *const p = (uint8_t *)aligned_alloc(4096, bytes);
+                if (pread(fd[x.file], p, bytes, page) < (ssize_t)(at + n - page)) die("cannot read the weights");
+                uint8_t *const to = (uint8_t *)aligned_alloc(64, (n + 63) & ~(size_t)63);
+                memcpy(to, p + (at - page), n), free(p);
+                return (const uint32_t *)to;
+            };
             for (const Stored &x : all) if (x.streamed) {
                 uint8_t *const to = slots + most * (stream.items.size() % Stream::SLOTS); Matrix a; a.n_out = x.n_out; a.n_in = x.n_in; a.disk = stream.items.size();
-                a.w.code = x.code; a.w.groups = x.n_in / 256; a.w.q = to; a.w.lie(x.gap); a.w.side = to + x.side; a.w.at = (const uint32_t *)a.w.side; mat[x.name] = a; stream.items.push_back({fd[x.file], x.at, pages(x.bytes), to, x.turned()}); stream_bytes += pages(x.bytes);
+                a.w.code = x.code; a.w.groups = x.n_in / 256; a.w.q = to; a.w.lie(x.gap); a.w.side = to + x.side; a.w.at = starts(x); mat[x.name] = a; stream.items.push_back({fd[x.file], x.at, pages(x.bytes), to, x.turned()}); stream_bytes += pages(x.bytes);
             }
         }
         weights_bytes += total; unpacked_share = (double)fast / blocks; for (auto &x : fd) if (!most) close(x.second);
