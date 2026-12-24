@@ -28,6 +28,7 @@ Lemon Drop 30B 3-bit,this project,Lemon Drop 30B 3-bit,IFBench,74.2,66,82,131,"r
 Lemon Drop 30B 3-bit,"the version before, published",Muse Glimmer 1.0,IFBench,77.0,,,,,https://arxiv.org/abs/2610.24628,
 Lemon Drop 30B 3-bit,"other model, published",Qwen3.8-27B,IFBench,79.5,,,,,https://huggingface.co/Qwen/Qwen3.8-27B,
 Lemon Drop 30B 3-bit,"other model, published",Gemma 4 31B,IFBench,76.0,,,,,https://arxiv.org/abs/2610.24628,
+"Qwen 3.8 27B, ternary (Bonsai 2.5)",this project,"Qwen 3.8 27B, ternary (Bonsai 2.5)",HumanEval+,92.7,87.6,95.8,164,"medium reasoning, temperature 1, top-p 0.95, top-k 20; Xeon, 4 vCPU",measured in this project,
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",this project,"Qwen 3.8 27B, ternary (Bonsai 2.5)",HumanEval+,87.2,81.2,91.5,164,"greedy, no reasoning; Xeon, 4 vCPU",measured in this project,9 replies cut by a limit
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","the version before, published","Ternary Bonsai 27B, made from Qwen 3.6",HumanEval+,93.9,,,,with thinking,https://www.together.ai/models/prism-ml-ternary-bonsai-27b,
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","other model, published",o1-preview,HumanEval+,89.0,,,,,https://evalplus.github.io/leaderboard.html,

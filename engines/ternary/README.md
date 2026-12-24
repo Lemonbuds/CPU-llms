@@ -72,10 +72,11 @@ A document of this length was not given to llama.cpp: at the speed measured abov
 | | HumanEval+ | MBPP+ |
 |---|---|---|
 | Qwen 3.8 27B, this engine, without thinking, always the likeliest word | 87.2% (143 of 164) | 76.2% (288 of 378) |
+| the same with thinking (medium effort, sampled) | 92.7% (152 of 164) | not run |
 | Glimmer 1.5 30B in 3 bits, with short thinking | 93.9% | 78.6% |
 | Inkling 2 Mini in three values, as its makers report | 90.9% | 73.1% |
 
-So this first row is without the thoughts that the other two had; HumanEval+ with thinking is being measured. On MBPP+ the distance to Glimmer is within chance: 30 tasks only Glimmer solves, 21 only Qwen. 16 of
+The first row is without the thoughts that the others had. With them Qwen and Glimmer are level on HumanEval+: 4 tasks only Qwen solves, 6 only Glimmer. On MBPP+ the distance to Glimmer is within chance: 30 tasks only Glimmer solves, 21 only Qwen. 16 of
 Qwen's 378 replies there did not end within 2,048 tokens, most of them because it went on writing tests for a finished function. All replies are in the development archive.
 
 **In practice.** People read about five tokens a second, so all three models write faster than one reads, also after a document of 130,000 tokens. With a short context Qwen 3.8 writes a story of

@@ -49,7 +49,8 @@ People read about five tokens a second. The rows were measured with different te
 | the same, reasoning high | AIME 2026, all 30 | **93.3%** (79 to 98) | 80.0% (INT4, reasoning low) | Qwen3.6-27B 94.1, Gemma 4 31B 89.2 |
 | | GPQA Diamond, 50 | **88.0%** (76 to 94) | not found | Qwen3.8-27B 89.2, Gemma 4 31B 85.7 |
 | | LiveCodeBench v6, 40 | **82.5%** (68 to 91) | 66.9% (INT4, reasoning low) | Qwen3.8-27B 90.3, Gemma 4 31B 80.0 |
-| Qwen 3.8 27B, ternary, without thinking | HumanEval+, all 164 | **87.2%** | the version before, with thinking: 93.9% | as above |
+| Qwen 3.8 27B, ternary, with thinking | HumanEval+, all 164 | **92.7%** (88 to 96) | the version before: 93.9% | as above |
+| the same, without thinking | HumanEval+, all 164 | **87.2%** (81 to 92) | not found | as above |
 
 In brackets the 95% range of a sample. Published scores come from other programs and settings, so small differences mean nothing. All tests with their sources: [docs/results.md](docs/results.md), as files in [`results/`](results/), and as
 [tables to filter on Hugging Face](https://huggingface.co/datasets/Lemonbuds/CPU-LLMs-Benchmarks).
@@ -64,7 +65,7 @@ In brackets the 95% range of a sample. Published scores come from other programs
 | Apple M1 and later | 16 GB | ternary Qwen 3.8 | [apple.md](docs/processors/apple.md) |
 | the same | 24 GB or more | Glimmer with Meta's 4-bit weights, or ternary Qwen 3.8 | [apple.md](docs/processors/apple.md) |
 
-For code that has to be right, Glimmer was the best of these models in our tests. These commands try a computer:
+For code that has to be right, Glimmer did best in our tests; on HumanEval+ Qwen 3.8 with thinking is level with it. These commands try a computer:
 
 ```sh
 python3 engines/ternary/setup.py ~/qwen          # builds the engine, fetches PrismML's 5.9 GB, converts it: Linux or Mac
@@ -99,7 +100,7 @@ or round small helper matrices.
 - One type of server measured in full. The numbers for other processors come from the same server with instructions switched off, or from made-up models of the right size on a Mac.
 - The server is shared, and its speed changes by a third between quiet and busy hours.
 - The benchmark scores marked as samples have ranges of 8 to 14 points each way.
-- Open: a further 3-bit set, coding tests of Qwen 3.8 with thinking, and the 3-bit set on a Mac. They will be added here.
+- Open: a further 3-bit set, and the 3-bit set on a Mac. They will be added here.
 
 ## Licence and thanks
 

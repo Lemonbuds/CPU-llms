@@ -84,7 +84,7 @@ Beside each score: the same model without our changes, as published by others, a
 | | IFBench, 131 of 300, balanced | **74.2%** (66 to 82) | Glimmer 1.0: 77.0% [d] | Qwen3.8-27B 79.5, Gemma 4 31B 76.0 [c] |
 | Qwen 3.8 27B, ternary, without thinking | HumanEval+, all | **87.2%** | the version before, with thinking: 93.9% [e] | as above |
 | | MBPP+, all | **76.2%** | the version before, with thinking: 81.2% [e] | as above |
-| the same with thinking | HumanEval+ | *running* | | |
+| the same with thinking | HumanEval+, all | **92.7%** (88 to 96) | the version before: 93.9% [e] | as above |
 | BitNet b1.58 2B | HumanEval+, all | 37.2% | 38.4% [f] | |
 | | GPQA / MMLU-Pro / IFBench / LiveCodeBench / AIME | 23.7 / 26.4 / 16.7 / 4.0 / 0 | not found | chance on GPQA is 25% |
 | Qwen2.5-Coder 3B, 4 bits, our kernels on an M1 Max | HumanEval+, all | 78.7% | 80.5% [g] | |
@@ -93,6 +93,8 @@ Beside each score: the same model without our changes, as published by others, a
 Ranges in brackets are 95%. A reply that a limit cut counts as wrong; on HumanEval+ and MBPP+ the code written until then is tested. All scores, limits and sample sizes: [`results/benchmarks.csv`](../results/benchmarks.csv). The same beside published scores, each with its source: [`quality.csv`](../results/quality.csv); speeds: [`speed.csv`](../results/speed.csv).
 How the 74.2% on IFBench come about: its 300 questions are sorted by kind of instruction and begin with the easy ones. The sample has all of the first 75 (a quarter of the test; 70 right, 93.3%) and every
 fourth of the other 225 (56 questions; 38 right, 67.9%). So the first group weighs 1/4 and the second 3/4: 0.25 × 93.3 + 0.75 × 67.9 = 74.2. Unweighted, 108 of 131 are 82.4%.
+Qwen 3.8 with thinking ran once, sampled as its makers advise (medium effort, temperature 1, top-p 0.95, top-k 20), with at most 4,000 tokens of thought and 6,144 in all; no reply was cut, and the mean reply had 1,037 tokens
+against 423 without thinking. It solved 11 tasks that it missed without thinking, and missed 2 that it had solved. Against Lemon Drop, 4 tasks only Qwen solves and 6 only Lemon Drop: no difference that this test can show.
 We publish no questions and no replies, because GPQA's authors ask that its questions stay off the web.
 
 Sources: [a] [a developer's INT4 test](https://huggingface.co/seudonym/Muse-Glimmer-1.5-30B-QAD-INT4-MLX-4bit), [b] [EvalPlus](https://evalplus.github.io/leaderboard.html), [c] the cards of [Qwen 3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B), [Qwen 3.6 27B](https://huggingface.co/Qwen/Qwen3.6-27B) and [Gemma 4 31B](https://huggingface.co/google/gemma-4-31B-it), for Gemma on GPQA and IFBench [d],

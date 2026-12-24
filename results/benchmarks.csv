@@ -8,6 +8,7 @@ Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeo
 Lemon Drop 30B 3-bit (Muse Glimmer 1.5 30B),"reasoning high, temperature 1","Xeon, 4 vCPU",MMLU-Pro,59,70,84.3,74.0,91.0,0,2083,
 Qwen3.8-27B as Ternary Bonsai 2.5,"greedy, no reasoning","Xeon, 4 vCPU",HumanEval+,143,164,87.2,81.2,91.5,9,423,
 Qwen3.8-27B as Ternary Bonsai 2.5,"greedy, no reasoning","Xeon, 4 vCPU",MBPP+,288,378,76.2,71.6,80.2,16,380,
+Qwen3.8-27B as Ternary Bonsai 2.5,"medium reasoning, temperature 1, top-p 0.95, top-k 20","Xeon, 4 vCPU",HumanEval+,152,164,92.7,87.6,95.8,0,1037,
 BitNet b1.58 2B 4T,greedy,"Xeon, 4 vCPU",HumanEval+,61,164,37.2,30.2,44.8,2,264,
 BitNet b1.58 2B 4T,greedy,"Xeon, 4 vCPU",AIME 2026,0,30,0.0,0.0,11.4,10,1233,
 BitNet b1.58 2B 4T,greedy,"Xeon, 4 vCPU",MMLU-Pro,37,140,26.4,19.8,34.3,2,238,
