@@ -87,6 +87,8 @@ Beside each score: the same model without our changes, as published by others, a
 | | GPQA / MMLU-Pro / IFBench / LiveCodeBench / AIME | 26.8 / 32.9 / 19.7 / 17.0 / 0 | 28.3 / 35.2 / – / 10.8 (other tasks) / – [g] | |
 
 Ranges in brackets are 95%. A reply that a limit cut counts as wrong; on HumanEval+ and MBPP+ the code written until then is tested. All scores, limits and sample sizes: [`results/benchmarks.csv`](../results/benchmarks.csv). The same beside published scores, each with its source: [`quality.csv`](../results/quality.csv); speeds: [`speed.csv`](../results/speed.csv).
+How the 74.2% on IFBench come about: its 300 questions are sorted by kind of instruction and begin with the easy ones. The sample has all of the first 75 (a quarter of the test; 70 right, 93.3%) and every
+fourth of the other 225 (56 questions; 38 right, 67.9%). So the first group weighs 1/4 and the second 3/4: 0.25 × 93.3 + 0.75 × 67.9 = 74.2. Unweighted, 108 of 131 are 82.4%.
 We publish no questions and no replies, because GPQA's authors ask that its questions stay off the web.
 
 Sources: [a] [a developer's INT4 test](https://huggingface.co/seudonym/Muse-Glimmer-1.5-30B-QAD-INT4-MLX-4bit), [b] [EvalPlus](https://evalplus.github.io/leaderboard.html), [c] the cards of [Qwen 3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B), [Qwen 3.6 27B](https://huggingface.co/Qwen/Qwen3.6-27B) and [Gemma 4 31B](https://huggingface.co/google/gemma-4-31B-it), for Gemma on GPQA and IFBench [d],
