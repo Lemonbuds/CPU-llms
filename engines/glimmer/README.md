@@ -180,21 +180,24 @@ speculation ([Yau et al.](https://arxiv.org/abs/2612.25280), 1.09 times the spee
 ([Zeng and Zanette](https://arxiv.org/abs/2611.27891), whose rule for the weights is the one used here).
 
 **An option: a draw with a price** (`Tilted` in `src/glimmer.py`, `--price` in `src/chat.py`, off unless asked for). It is not exact sampling, but the change is bounded and
-measured. After a pass the model's own probabilities are known at every node of the draft tree. So the best trade between tokens and exactness is known too: whole outcomes of a
-round are drawn with probabilities in proportion to p * exp(price * tokens). No other way of drawing gives more tokens for the same Kullback-Leibler divergence from exact
-sampling with the same tree, and the sampler adds up the divergence that it spends. This holds only if the tree does not depend on the random numbers of the draw. So this option
-does without drafts that are made for known numbers, and has to win back the 4.6% that they give the exact draw. Seven recorded tasks of 400 tokens each, temperature 1, with the
-3-bit weights of [rounding](rounding/README.md), computed from the model's scores and not timed:
+measured. After a pass the model's own probabilities are known at every node of the draft tree. A word that the tree has gets a bonus before the draw: the price times the tokens
+that it brings, itself and those that probably follow it. So a word that lost the draw by a hair is taken if it saves a round. No token gives up more than the price in nats for
+every token that it brings, and no word becomes more than exp(price * tokens) times as likely. The trees know the random numbers of the draw, as those of the exact draw do.
+The table is computed and not timed: 5,877 recorded rounds of 30 English replies after 127,377 tokens of context (temperature 1, the first 3-bit set), drawn again with fresh
+numbers and with the model's own probabilities along the recorded text; where a tree went elsewhere, with those of the recorded tree or the drafter's guess.
 
-| Price, nats a token | 0 | 0.1 | 0.15 | 0.2 | 0.3 | 0.5 |
-|---|---:|---:|---:|---:|---:|---:|
-| Tokens a round, English prose, over exact draws with the same trees | 3.30 | +3.5% | +5.0% | +6.5% | +9.2% | +13.9% |
-| About as much over the exact draw that the engine uses otherwise | −4% | −1% | 0% | +2% | +4% | +9% |
-| Divergence, nats a token | 0 | 0.0016 | 0.0035 | 0.0059 | 0.0119 | 0.0276 |
+| Price, nats a token | 0 | 0.1 | 0.2 | 0.3 | 0.5 |
+|---|---:|---:|---:|---:|---:|
+| Tokens a round, creative writing and prose (22 replies) | 2.74 | +1.8% | +3.6% | +5.2% | +8.0% |
+| Tokens a round, code (8 replies) | 5.07 | +3.2% | +5.8% | +7.9% | +9.9% |
+| Divergence from the model's probabilities, nats a token, writing and prose | 0 | 0.0007 | 0.0030 | 0.0068 | 0.018 |
+| The same, code | 0 | 0.0022 | 0.0078 | 0.016 | 0.033 |
 
-The second row puts two simulations on different replies together, so it is rough. A price below 0.2 is not worth it. For comparison: on replies of this kind Meta's INT4 weights
-are 0.0405 nats a token away from the BF16 original. Until 24 December the trees did know the random numbers, so the draw had other probabilities than these and reported
-a wrong divergence, as an outside review found; and a word that ends the reply got a bonus that it does not earn. Both are repaired and tested (`bench/test_drafts.py`).
+The standard error of the gains is about a tenth of them for writing and a fifth for code. For comparison: on replies of this kind Meta's INT4 weights are 0.0405 nats a token away
+from the BF16 original, and getting 3.6% more speed from smaller weights costs about 0.007. The recorded draws themselves, with their own trees and numbers, give the same gains
+within the error. Two earlier versions of this option were worse: until 24 December it took the divergence for that of trees that do not know the numbers and gave a bonus to a
+word that ends the reply, as an outside review found; then for some hours it had such blind trees, which lose 3 to 4% of the tokens again. The divergence that the sampler adds up
+(`spent`) is still that of blind trees. In this test the real one was 5 to 30% smaller, but where the drafter thinks too much of a word it can be larger.
 
 **The drafter's words in two steps.** Its words get their scores from the model's output matrix, 202,048 rows or 0.69 GB, which took 12.6 of the 33 ms of a draft.
 Now a small matrix looks first (`src/words.h`): all words, but only in the 832 directions that carry 95% of the energy of their scores on the drafter's states,
@@ -282,7 +285,7 @@ smaller. The 16-bit cache uses it too, for the global layers once the context is
 | Sines, cosines, powers and logarithms of `src/same.h` against glibc (`bench/test_same.cpp`) | 52 million values, 0 differ |
 | Trees and copies against a plain search through all paths and places (`bench/test_drafts.py`) | 420 of 420 cases equal |
 | Draws of the sampler against their probabilities, and against the draw one place before and with the next seed (`bench/test_drafts.py`) | 12 distributions, 240,000 places, 36 tests: chance explains all differences |
-| The draw with a price against its definition: all outcomes of small trees listed, trees made as in a reply, a word that ends it, and the price 0 against the exact sampler (`bench/test_drafts.py`) | 40 trees with 4,000 rounds and 6 cases with 20,000: chance explains all differences; the divergence it reports is right; with the price 0 the same tokens |
+| The draw with a price: with fixed trees against its definition, all outcomes of small trees listed; with trees that know the numbers against the same draw made another way; a word that ends the reply; the price 0 against the exact sampler (`bench/test_drafts.py`) | 40 trees with 4,000 rounds and 6 cases with 20,000: chance explains all differences; with the price 0 the same tokens |
 | The drafter's small output matrix against plain loops (`src/test_words.cpp`) | 5,120 scores and 13,312 states, 0 wrong |
 | The words that it finds, on 40 recorded rounds: their scores against those from the whole matrix | the same bits |
 | The drafter's words, pair scores and the children of a node, before and after this change, small model, 6 drafts | the same words and bits of their own scores; 9,752 differences of pair scores equal to 6e-7 |

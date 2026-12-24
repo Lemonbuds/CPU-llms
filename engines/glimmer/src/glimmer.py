@@ -288,21 +288,21 @@ class Pick:
 class Tilted(Pick):
     """An option that is NOT the target's own sampling: it trades a small, measured change of the distribution for tokens.
 
-    After a pass the target's probabilities p are known at every node of the draft tree. So the best trade is known too, when a round is worth its tokens and
-    a nat of Kullback-Leibler divergence from exact sampling costs 1 / price tokens: whole outcomes of a round are drawn with probabilities in proportion to
-    p * exp(price * tokens). Node by node that is q(w) = p(w) exp(price * gain(w)) / exp(price * value), where gain(w) is 1 + the value of the node for w, or 0
-    without such a node and for a word that ends the reply, because no token follows it, and the value of a node is log(sum of p(w) exp(price * gain(w))) / price,
-    from the leaves to the root. No token gives up more than `price` nats for every token that it brings. At temperature 0 the greatest takes the place of the sum:
-    a word may be less likely than the best one by up to price * gain nats.
+    After a pass the target's probabilities p are known at every node of the draft tree. A word that the tree has gets a bonus of price * gain on its log
+    probability before the draw, where gain(w) is 1 + the value of the node for w, or 0 without such a node and for a word that ends the reply, because no token
+    follows it. The value of a node is log(sum of p(w) exp(price * gain(w))) / price, from the leaves to the root: about as many tokens as will follow. No token
+    gives up more than `price` nats for every token that it brings, and no word becomes more than exp(price * gain) times as likely. At temperature 0 the greatest
+    takes the place of the sum: a word may be less likely than the best one by up to price * gain nats.
 
-    The draw has these probabilities only if the tree does not depend on its random numbers. So the drafts are not made for them here (foresee), unlike those of
-    Pick, which costs a part of the gain.
+    For a tree that does not depend on the random numbers of the draw this is the best trade there is: whole outcomes of a round are drawn with probabilities in
+    proportion to p * exp(price * tokens). The trees of a reply do depend on them, like those of Pick (foresee), because that is worth 3 to 4% more tokens with any
+    price. Then a word gets its bonus mostly when it was close to being drawn anyway, and the probabilities have no simple form.
 
-    price 0: exact. spent: the divergence so far (at temperature 0 the log probability given up), in nats, for `total` tokens."""
+    price 0: exact. spent: the divergence so far for `total` tokens, in nats, as it would be if the trees were blind (at temperature 0 the log probability given
+    up). On 5,877 recorded rounds, drawn again with fresh numbers, the real one was 5 to 30% smaller. That is a mean: where the drafter thinks too much of a
+    word, it can be larger."""
     def __init__(self, temperature=0.0, top_p=0.95, seed=0, price=0.2):
         super().__init__(temperature, top_p, seed); self.price, self.spent, self.total = price, 0.0, 0
-
-    def foresee(self, position, words, logs): return list(logs) if self.price else super().foresee(position, words, logs)
 
     def follow(self, tok, par, ids, z, position, most, stop):
         n = len(tok); depth, child, value, draws = [0] * n, [{} for _ in tok], [0.0] * n, [None] * n
