@@ -248,7 +248,7 @@ python chat.py bonsai DIR                                                       
 How fast it is on your computer, `python checks/speed.py DIR` tells in three minutes: a story, a program, and a text to read. With `--document book.txt` it reads the first 131,072 tokens of any long text and writes both
 again after it ([`checks/speed.py`](checks/speed.py)).
 
-By hand, and for Inkling:
+**Inkling**: a [converted copy](https://huggingface.co/Lemonbuds/T-Inkling2-Mini-CPU-LLMs) of 8.1 GB, whose page has the three commands. By hand, for both:
 
 ```
 mkdir DIR && cd bonsai                                                            # or inkling, with T-Inkling2-Mini.gguf

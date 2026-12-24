@@ -17,6 +17,19 @@ rounding weights by linear algebra, and from ready-made compact models.
 People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions, quality scores and
 the runs behind each number are in [docs/results.md](docs/results.md).
 
+## Quality beside other models
+
+| Model here | Test | Score | The same model without our changes, published | Other models, published |
+|---|---|---:|---|---|
+| Lemon Drop 30B 3-bit, reasoning low | HumanEval+, all 164 | **93.9%** | 92.7% (INT4) | o1-preview 89.0, Qwen2.5-Coder-32B 87.2, GPT-4o 87.2 |
+| the same, reasoning high | AIME 2026, all 30 | **93.3%** (79 to 98) | 80.0% (INT4, reasoning low) | Qwen3.6-27B 94.1, Gemma 4 31B 89.2 |
+| | GPQA Diamond, 50 | **88.0%** (76 to 94) | not found | Qwen3.8-27B 89.2, Gemma 4 31B 85.7 |
+| | LiveCodeBench v6, 40 | **82.5%** (68 to 91) | 66.9% (INT4, reasoning low) | Qwen3.8-27B 90.3, Gemma 4 31B 80.0 |
+| Qwen 3.8 27B, ternary, without thinking | HumanEval+, all 164 | **87.2%** | the version before, with thinking: 93.9% | as above |
+
+In brackets the 95% range of a sample. Published scores come from other programs and settings, so small differences mean nothing. All tests with their sources: [docs/results.md](docs/results.md), as files in [`results/`](results/), and as
+[tables to filter on Hugging Face](https://huggingface.co/datasets/Lemonbuds/CPU-LLMs-Benchmarks).
+
 ## Which one for my computer?
 
 | Processor | Memory | Take | Guide |

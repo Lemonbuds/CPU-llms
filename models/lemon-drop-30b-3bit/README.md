@@ -43,18 +43,29 @@ Close other programs first. If the memory has no room for the context that you a
 
 ## Quality
 
-| Test | Score | Meta's INT4, as published by others |
-|---|---:|---|
-| HumanEval+, all 164, reasoning low | 93.9% | [92.7%](https://huggingface.co/seudonym/Muse-Glimmer-1.5-30B-QAD-INT4-MLX-4bit) |
-| MBPP+, all 378, reasoning low | 78.6% | |
-| AIME 2026, all 30, reasoning high | 93.3% (79 to 98) | 80.0% with reasoning low |
-| GPQA Diamond, 50 questions, reasoning high | 88.0% (76 to 94) | |
-| LiveCodeBench v6, 40 problems, reasoning high | 82.5% (68 to 91) | 66.9% with reasoning low |
-| MMLU-Pro, 70 questions, reasoning high | 84.3% (74 to 91) | |
-| IFBench, balanced sample of 131, reasoning high | 74.2% (66 to 82) | |
+| Test | Lemon Drop | Meta's INT4 weights, published | Other models, published |
+|---|---:|---|---|
+| HumanEval+, all 164, reasoning low | **93.9%** (89 to 97) | [92.7%](https://huggingface.co/seudonym/Muse-Glimmer-1.5-30B-QAD-INT4-MLX-4bit) | [o1-preview 89.0, Qwen2.5-Coder-32B 87.2, GPT-4o 87.2](https://evalplus.github.io/leaderboard.html) |
+| MBPP+, all 378, reasoning low | **78.6%** (74 to 82) | not found | [o1-preview 80.2, Qwen2.5-Coder-32B 77.0](https://evalplus.github.io/leaderboard.html) |
+| AIME 2026, all 30, reasoning high | **93.3%** (79 to 98) | 80.0% with reasoning low | [Qwen3.6-27B 94.1](https://huggingface.co/Qwen/Qwen3.6-27B), [Gemma 4 31B 89.2](https://huggingface.co/google/gemma-4-31B-it) |
+| GPQA Diamond, 50 questions, reasoning high | **88.0%** (76 to 94) | not found | [Qwen3.8-27B 89.2](https://huggingface.co/Qwen/Qwen3.8-27B), [Gemma 4 31B 85.7](https://arxiv.org/abs/2610.24628) |
+| LiveCodeBench v6, 40 problems, reasoning high | **82.5%** (68 to 91) | 66.9% with reasoning low | [Qwen3.8-27B 90.3](https://huggingface.co/Qwen/Qwen3.8-27B), [Gemma 4 31B 80.0](https://huggingface.co/google/gemma-4-31B-it) |
+| MMLU-Pro, 70 questions, reasoning high | **84.3%** (74 to 91) | not found | [Qwen3.6-27B 86.2](https://huggingface.co/Qwen/Qwen3.6-27B), [Gemma 4 31B 85.2](https://huggingface.co/google/gemma-4-31B-it) |
+| IFBench, balanced sample of 131, reasoning high | **74.2%** (66 to 82) | not found | [Qwen3.8-27B 79.5](https://huggingface.co/Qwen/Qwen3.8-27B), [Gemma 4 31B 76.0](https://arxiv.org/abs/2610.24628) |
 
-Brackets: 95% ranges of samples. The two columns come from different harnesses. After a document of 127,377 tokens that the set had read by itself, it answered 26 of 26 questions about it, and 7 of 8 coding tasks passed all their hidden tests.
-[All results and their conditions](https://github.com/Lemonbuds/CPU-llms/blob/main/docs/results.md).
+Brackets: 95% ranges of samples. Published scores come from other programs and settings, so small differences mean nothing. After a document of 127,377 tokens that the set had read by itself, it answered 26 of 26 questions about it, and 7 of 8 coding tasks passed all their hidden tests.
+
+Speed beside other weights of the same model, on the same machine with one user:
+
+| | Short context | After 127,377 tokens |
+|---|---|---:|
+| **Lemon Drop 30B 3-bit**, this engine | 18.3 on short coding questions | **12.0** |
+| Meta's INT4, this engine | 13.2 on 40 varied tasks | 10.2 on the same 40 tasks |
+| Meta's INT4, llama.cpp | 0.08, because it does not fit the memory; 1.57 with a file of 12.9 GB | not measured |
+
+Distance from the 16-bit original (KL × 1000), beside a published file of similar size: 57.3 on text and 43.4 on replies, against 142.7 and 77.1 for [Magnitude's IQ3_XXS](https://huggingface.co/magnitudedev/Muse-Glimmer-1.5-30B-GGUF), which is 10.5 GB where this one has 11.9.
+
+[All comparisons as tables](https://huggingface.co/datasets/Lemonbuds/CPU-LLMs-Benchmarks). [All results and their conditions](https://github.com/Lemonbuds/CPU-llms/blob/main/docs/results.md).
 
 ## How it was made
 
