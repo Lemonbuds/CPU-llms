@@ -98,7 +98,7 @@ or round small helper matrices.
 - One type of server measured in full. The numbers for other processors come from the same server with instructions switched off, or from made-up models of the right size on a Mac.
 - The server is shared, and its speed changes by a third between quiet and busy hours.
 - The benchmark scores marked as samples have ranges of 8 to 14 points each way.
-- Open: a further 3-bit set, coding tests of Qwen 3.8 with thinking, and whole models on a Mac with enough free memory. They will be added here.
+- Open: a further 3-bit set, coding tests of Qwen 3.8 with thinking, and Qwen 3.8 and the 3-bit set on a Mac. They will be added here.
 
 ## Licence and thanks
 

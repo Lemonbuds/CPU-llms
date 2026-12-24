@@ -6,16 +6,18 @@ M1 and later. Two ways: the engines of this repository, or llama.cpp with our pa
 
 `engines/glimmer` (4-bit weights, 24 GB of memory or more) and `engines/ternary` for Qwen 3.8 (16 GB) build with Apple's clang. Their `setup.py` knows macOS.
 
-**Glimmer with Meta's 4-bit weights has run as a whole once so far**, on an M1 Max with 32 GB. Other programs held so much memory that a part of the weights came from the disk in every pass, so these are not the speeds of a Mac with room for the model:
+**Glimmer with Meta's 4-bit weights has run as a whole twice**, on an M1 Max with 32 GB, 8 threads and other programs open. In the second run all weights were in memory (15.0 GB). Its speed depended on whether macOS had memory to spare:
 
-| First run, preliminary | Tokens/s, reasoning included |
-|---|---:|
-| English prose, short context | 5.0 |
-| Code, short context | 5.8 |
-| A scene, after 16,182 tokens | 4.9 |
-| Reading 16,157 tokens | 37 |
+| Second run, prompts and reasoning included | Tokens/s | Replies |
+|---|---:|---:|
+| Code, short context, memory to spare | **13.8 and 14.3** (14.6 and 16.7 without the prompt) | 2 |
+| English prose, short context, sampled, memory to spare | **5.9 and 8.1** | 2 |
+| Code and prose, short context, while macOS moved memory for other programs | 1.8 and 3.3 | 2 |
+| A scene, after 16,182 tokens, while macOS moved memory | 1.1 (first run: 4.9) | 1 |
+| Reading 16,157 tokens | 30 (first run: 37) | |
 
-Two replies after the document waited 8 to 10 minutes for their first word; the cause is not known yet. A run with all weights in memory will replace this table. Qwen 3.8 has not run as a whole on a Mac.
+In the first run a part of the weights came from the disk in every pass: 4.0 to 7.0 tokens/s with a short context. These are few replies, so take them as an order of magnitude. In both runs, two questions behind the document waited 7 to 10 minutes for their first word,
+because the engine read the document again. The cause is found and repaired in our working copy; the repair will come here with the next version. Setup took 15.5 minutes with one command. Qwen 3.8 has not run as a whole on a Mac.
 
 Passes were timed with models of the right size and made-up weights, on an M1 Max with 8 threads and other programs running. The checksums equal those of the server.
 

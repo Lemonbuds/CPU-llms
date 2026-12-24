@@ -51,7 +51,7 @@ A conversation of 124,000 tokens: two lines replaced in 1.2 s, a chapter in 9.4 
 
 ## Other processors
 
-See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). The only run of a whole model of these engines on an Apple processor so far was short of memory: Glimmer INT4 at 5 to 6 tokens/s on an M1 Max.
+See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). Glimmer INT4 has run as a whole on an M1 Max: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
 
 ## Quality
 
@@ -64,6 +64,8 @@ KL divergence × 1,000 of the next token from the BF16 original, on held-out tex
 | **Lemon Drop 30B 3-bit** | 11.9 GB | **57.3** | 43.4 |
 | Meta's INT4 | 13.1 GB | 67.8 | **40.5** |
 | [Magnitude's IQ3_XXS](https://huggingface.co/magnitudedev/Muse-Glimmer-1.5-30B-GGUF) | 10.5 GB | 142.7 | 77.1 |
+
+On a third test, 60 conversations of a public collection with 44,281 places, Meta's INT4 is nearer to the original: 71.0 against 94.8 for Lemon Drop. So our set is not nearer in general: it is on plain text, about equal on the model's replies of the second test, and farther on this one. A later 3-bit set of 13.1 GB, not published, reaches 84.8.
 
 ### Benchmarks
 
