@@ -1,0 +1,160 @@
+document ../d127/doc.ids: 127377 tokens, keys and values taken from the saved context ctx127f in 1.1 s
+document ../dB/doc.ids: 127130 tokens, keys and values taken from dB.40a3318da9a8ee42.c1.kv in 1.1 s
+document ../d127/doc.ids: 127377 tokens, waits in ctx127f
+document ../dB/doc.ids: 127130 tokens, waits in dB.40a3318da9a8ee42.c1.kv
+document ../d127/doc.ids: 127377 tokens, waits in ctx127f
+document ../dB/doc.ids: 127130 tokens, waits in dB.40a3318da9a8ee42.c1.kv
+documents: 1.865 GB of keys and values, at most 1.865 GB while they were read
+documents: 2 of 6 are in memory at a time; the others wait in their files
+comet.s: prompt 127394 tokens (127393 shared), first token after 10.0 s, 87 tokens in 51.6 s = 1.67 tok/s; began 0.1 s into the run
+bridge.s: prompt 127395 tokens (127394 shared), first token after 6.6 s, 101 tokens in 62.1 s = 1.61 tok/s; began 0.1 s into the run
+py-class.s: prompt 127396 tokens (127395 shared), first token after 10.0 s, 102 tokens in 61.5 s = 1.64 tok/s; began 0.1 s into the run
+second-language-cake.s: prompt 127404 tokens (127403 shared), first token after 8.8 s, 104 tokens in 63.7 s = 1.62 tok/s; began 0.1 s into the run
+violin.s: prompt 127394 tokens (127393 shared), first token after 10.0 s, 105 tokens in 64.3 s = 1.62 tok/s; began 0.1 s into the run
+second-language-bus.s: prompt 127410 tokens (127409 shared), first token after 8.8 s, 116 tokens in 72.0 s = 1.60 tok/s; began 0.1 s into the run
+bridge: prompt 127395 tokens (127378 shared), first token after 6.7 s, 121 tokens in 76.5 s = 1.57 tok/s; began 0.1 s into the run
+password.s: prompt 127395 tokens (127394 shared), first token after 7.7 s, 120 tokens in 75.4 s = 1.58 tok/s; began 0.1 s into the run
+violin: prompt 127394 tokens (127379 shared), first token after 8.9 s, 122 tokens in 76.4 s = 1.58 tok/s; began 0.1 s into the run
+comet: prompt 127394 tokens (127378 shared), first token after 8.9 s, 130 tokens in 81.4 s = 1.59 tok/s; began 0.1 s into the run
+py-class: prompt 127396 tokens (127378 shared), first token after 8.9 s, 143 tokens in 89.3 s = 1.59 tok/s; began 0.1 s into the run
+second-language-cake: prompt 127404 tokens (127377 shared), first token after 7.7 s, 150 tokens in 94.1 s = 1.58 tok/s; began 0.1 s into the run
+password: prompt 127395 tokens (127377 shared), first token after 6.7 s, 154 tokens in 97.0 s = 1.58 tok/s; began 0.1 s into the run
+second-language-bus: prompt 127410 tokens (127377 shared), first token after 7.7 s, 157 tokens in 98.3 s = 1.59 tok/s; began 0.1 s into the run
+vault: prompt 127399 tokens (127378 shared), first token after 5.6 s, 160 tokens in 101.1 s = 1.57 tok/s; began 0.0 s into the run
+vault.s: prompt 127399 tokens (127398 shared), first token after 6.6 s, 160 tokens in 100.6 s = 1.58 tok/s; began 0.1 s into the run
+st-sister: prompt 127396 tokens (127377 shared), first token after 2.3 s, 196 tokens in 124.3 s = 1.57 tok/s; began 0.0 s into the run
+st-oak: prompt 127403 tokens (127377 shared), first token after 3.4 s, 240 tokens in 145.8 s = 1.64 tok/s; began 0.0 s into the run
+st-elizabeth: prompt 127391 tokens (127377 shared), first token after 3.4 s, 240 tokens in 149.8 s = 1.60 tok/s; began 0.0 s into the run
+b-summary: prompt 127167 tokens (127130 shared), first token after 12.1 s, 240 tokens in 141.1 s = 1.69 tok/s; began 0.1 s into the run
+summary.s: prompt 127422 tokens (127421 shared), first token after 3.4 s, 240 tokens in 151.0 s = 1.58 tok/s; began 0.0 s into the run
+summary: prompt 127422 tokens (127377 shared), first token after 2.3 s, 240 tokens in 152.7 s = 1.57 tok/s; began 0.0 s into the run
+b-summary.s: prompt 127167 tokens (127166 shared), first token after 12.7 s, 240 tokens in 142.3 s = 1.68 tok/s; began 0.1 s into the run
+order: prompt 127423 tokens (127377 shared), first token after 1.3 s, 240 tokens in 154.3 s = 1.55 tok/s; began 0.0 s into the run
+order.s: prompt 127423 tokens (127422 shared), first token after 2.3 s, 240 tokens in 153.3 s = 1.56 tok/s; began 0.0 s into the run
+st-friend: prompt 127400 tokens (127377 shared), first token after 3.4 s, 240 tokens in 153.4 s = 1.56 tok/s; began 0.0 s into the run
+b-signal: prompt 127146 tokens (127131 shared), first token after 1.0 s, 126 tokens in 84.8 s = 1.47 tok/s; began 71.6 s into the run
+b-canal: prompt 127141 tokens (127130 shared), first token after 1.0 s, 133 tokens in 83.3 s = 1.58 tok/s; began 74.3 s into the run
+b-second-language-soup: prompt 127148 tokens (127130 shared), first token after 1.0 s, 138 tokens in 75.5 s = 1.81 tok/s; began 83.2 s into the run
+b-order: prompt 127180 tokens (127130 shared), first token after 11.1 s, 240 tokens in 149.1 s = 1.60 tok/s; began 0.1 s into the run
+b-tower: prompt 127152 tokens (127130 shared), first token after 1.1 s, 129 tokens in 88.8 s = 1.44 tok/s; began 72.6 s into the run
+st-professors: prompt 127398 tokens (127377 shared), first token after 4.5 s, 240 tokens in 158.5 s = 1.51 tok/s; began 0.0 s into the run
+st-verdict: prompt 127394 tokens (127378 shared), first token after 4.5 s, 240 tokens in 158.5 s = 1.51 tok/s; began 0.0 s into the run
+b-order.s: prompt 127180 tokens (127179 shared), first token after 12.1 s, 240 tokens in 150.8 s = 1.58 tok/s; began 0.1 s into the run
+st-justine: prompt 127396 tokens (127377 shared), first token after 4.5 s, 240 tokens in 159.3 s = 1.50 tok/s; began 0.0 s into the run
+b-cellar.s: prompt 127149 tokens (127148 shared), first token after 0.6 s, 106 tokens in 79.1 s = 1.33 tok/s; began 85.4 s into the run
+st-list: prompt 127405 tokens (127377 shared), first token after 5.6 s, 240 tokens in 160.6 s = 1.49 tok/s; began 0.0 s into the run
+b-signal.s: prompt 127146 tokens (127145 shared), first token after 0.6 s, 125 tokens in 73.1 s = 1.70 tok/s; began 98.2 s into the run
+b-second-language-train: prompt 127161 tokens (127130 shared), first token after 1.1 s, 159 tokens in 96.2 s = 1.64 tok/s; began 80.9 s into the run
+b-tunnel.s: prompt 127146 tokens (127145 shared), first token after 0.6 s, 127 tokens in 89.0 s = 1.41 tok/s; began 90.3 s into the run
+b-tunnel: prompt 127146 tokens (127130 shared), first token after 1.1 s, 160 tokens in 112.5 s = 1.41 tok/s; began 68.8 s into the run
+b-cellar: prompt 127149 tokens (127130 shared), first token after 1.1 s, 160 tokens in 120.1 s = 1.32 tok/s; began 61.7 s into the run
+b-py-slots: prompt 127146 tokens (127131 shared), first token after 1.0 s, 133 tokens in 99.3 s = 1.33 tok/s; began 83.2 s into the run
+b-py-slots.s: prompt 127146 tokens (127145 shared), first token after 0.6 s, 121 tokens in 81.5 s = 1.47 tok/s; began 107.3 s into the run
+b-tower.s: prompt 127152 tokens (127151 shared), first token after 0.6 s, 149 tokens in 88.9 s = 1.67 tok/s; began 101.9 s into the run
+b-canal.s: prompt 127141 tokens (127140 shared), first token after 0.6 s, 131 tokens in 94.9 s = 1.37 tok/s; began 103.7 s into the run
+b-second-language-train.s: prompt 127161 tokens (127160 shared), first token after 0.6 s, 160 tokens in 94.4 s = 1.69 tok/s; began 106.1 s into the run
+b-second-language-soup.s: prompt 127148 tokens (127147 shared), first token after 0.6 s, 160 tokens in 104.1 s = 1.53 tok/s; began 106.7 s into the run
+train.s: prompt 127399 tokens (127398 shared), first token after 0.6 s, 96 tokens in 56.8 s = 1.67 tok/s; began 179.9 s into the run
+recipe.s: prompt 127400 tokens (127399 shared), first token after 1.1 s, 109 tokens in 69.1 s = 1.56 tok/s; began 178.2 s into the run
+recipe: prompt 127400 tokens (127378 shared), first token after 8.7 s, 118 tokens in 74.7 s = 1.57 tok/s; began 167.4 s into the run
+train: prompt 127399 tokens (127379 shared), first token after 9.7 s, 125 tokens in 79.8 s = 1.55 tok/s; began 167.4 s into the run
+chess: prompt 127399 tokens (127378 shared), first token after 11.9 s, 125 tokens in 79.3 s = 1.56 tok/s; began 167.4 s into the run
+st-city: prompt 127389 tokens (127377 shared), first token after 4.6 s, 142 tokens in 87.7 s = 1.61 tok/s; began 167.4 s into the run
+ferry.s: prompt 127404 tokens (127377 shared), first token after 4.1 s, 150 tokens in 93.7 s = 1.59 tok/s; began 172.0 s into the run
+ferry: prompt 127404 tokens (127403 shared), first token after 9.8 s, 144 tokens in 92.6 s = 1.54 tok/s; began 167.4 s into the run
+py-const.s: prompt 127415 tokens (127414 shared), first token after 0.6 s, 143 tokens in 90.8 s = 1.56 tok/s; began 182.9 s into the run
+second-language-well: prompt 127400 tokens (127377 shared), first token after 9.7 s, 160 tokens in 103.5 s = 1.54 tok/s; began 167.4 s into the run
+py-const: prompt 127415 tokens (127377 shared), first token after 10.8 s, 160 tokens in 102.5 s = 1.55 tok/s; began 167.4 s into the run
+library: prompt 127396 tokens (127379 shared), first token after 11.9 s, 159 tokens in 102.0 s = 1.55 tok/s; began 167.4 s into the run
+chess.s: prompt 127399 tokens (127398 shared), first token after 0.6 s, 154 tokens in 97.8 s = 1.56 tok/s; began 183.5 s into the run
+second-language-well.s: prompt 127400 tokens (127399 shared), first token after 0.6 s, 160 tokens in 102.7 s = 1.55 tok/s; began 182.3 s into the run
+library.s: prompt 127396 tokens (127395 shared), first token after 0.6 s, 160 tokens in 99.8 s = 1.59 tok/s; began 189.5 s into the run
+sum.s: prompt 127424 tokens (127423 shared), first token after 2.3 s, 183 tokens in 120.8 s = 1.51 tok/s; began 167.4 s into the run
+second-language-en: prompt 127424 tokens (127377 shared), first token after 2.3 s, 197 tokens in 122.6 s = 1.60 tok/s; began 167.3 s into the run
+sum: prompt 127424 tokens (127377 shared), first token after 1.2 s, 220 tokens in 140.1 s = 1.56 tok/s; began 167.3 s into the run
+b-eclipse: prompt 127151 tokens (127132 shared), first token after 1.1 s, 94 tokens in 56.2 s = 1.65 tok/s; began 259.7 s into the run
+essay-second-language: prompt 127425 tokens (127377 shared), first token after 3.5 s, 240 tokens in 146.8 s = 1.63 tok/s; began 167.4 s into the run
+st-clerval: prompt 127399 tokens (127377 shared), first token after 4.6 s, 240 tokens in 145.6 s = 1.64 tok/s; began 167.4 s into the run
+st-mother: prompt 127397 tokens (127377 shared), first token after 5.6 s, 240 tokens in 150.0 s = 1.59 tok/s; began 167.4 s into the run
+st-stranger: prompt 127398 tokens (127377 shared), first token after 4.6 s, 240 tokens in 152.9 s = 1.56 tok/s; began 167.4 s into the run
+second-language-en.s: prompt 127424 tokens (127423 shared), first token after 3.5 s, 240 tokens in 154.1 s = 1.55 tok/s; began 167.4 s into the run
+st-creation: prompt 127405 tokens (127377 shared), first token after 5.6 s, 240 tokens in 152.5 s = 1.57 tok/s; began 167.4 s into the run
+st-guilt: prompt 127403 tokens (127377 shared), first token after 6.7 s, 240 tokens in 152.0 s = 1.57 tok/s; began 167.4 s into the run
+essay-second-language.s: prompt 127425 tokens (127424 shared), first token after 4.6 s, 240 tokens in 154.1 s = 1.55 tok/s; began 167.4 s into the run
+st-william: prompt 127391 tokens (127377 shared), first token after 6.7 s, 240 tokens in 152.6 s = 1.57 tok/s; began 167.4 s into the run
+st-second-language: prompt 127403 tokens (127382 shared), first token after 7.7 s, 240 tokens in 152.1 s = 1.57 tok/s; began 167.4 s into the run
+b-bread: prompt 127148 tokens (127130 shared), first token after 1.0 s, 117 tokens in 76.0 s = 1.53 tok/s; began 257.0 s into the run
+b-clock: prompt 127143 tokens (127131 shared), first token after 1.2 s, 107 tokens in 68.3 s = 1.55 tok/s; began 269.8 s into the run
+b-eclipse.s: prompt 127151 tokens (127150 shared), first token after 0.6 s, 92 tokens in 56.6 s = 1.61 tok/s; began 281.9 s into the run
+b-py-seed: prompt 127159 tokens (127130 shared), first token after 1.1 s, 130 tokens in 75.0 s = 1.72 tok/s; began 274.3 s into the run
+b-tram: prompt 127155 tokens (127130 shared), first token after 1.0 s, 156 tokens in 102.2 s = 1.52 tok/s; began 250.8 s into the run
+b-sum: prompt 127178 tokens (127130 shared), first token after 2.3 s, 220 tokens in 143.5 s = 1.53 tok/s; began 212.4 s into the run
+b-clock.s: prompt 127143 tokens (127142 shared), first token after 0.6 s, 118 tokens in 74.8 s = 1.56 tok/s; began 285.7 s into the run
+b-py-seed.s: prompt 127159 tokens (127158 shared), first token after 0.6 s, 134 tokens in 72.2 s = 1.84 tok/s; began 290.5 s into the run
+b-gate: prompt 127148 tokens (127130 shared), first token after 1.1 s, 160 tokens in 105.8 s = 1.50 tok/s; began 258.6 s into the run
+b-second-language-tower: prompt 127155 tokens (127130 shared), first token after 2.1 s, 160 tokens in 94.9 s = 1.68 tok/s; began 269.8 s into the run
+b-sum.s: prompt 127178 tokens (127177 shared), first token after 3.4 s, 240 tokens in 155.7 s = 1.53 tok/s; began 212.4 s into the run
+b-second-language-en: prompt 127184 tokens (127130 shared), first token after 3.4 s, 240 tokens in 156.3 s = 1.53 tok/s; began 212.4 s into the run
+b-essay-second-language: prompt 127175 tokens (127130 shared), first token after 5.5 s, 240 tokens in 155.4 s = 1.54 tok/s; began 212.4 s into the run
+b-bread.s: prompt 127148 tokens (127147 shared), first token after 0.6 s, 143 tokens in 92.6 s = 1.53 tok/s; began 280.7 s into the run
+b-tram.s: prompt 127155 tokens (127154 shared), first token after 0.6 s, 152 tokens in 94.3 s = 1.60 tok/s; began 280.7 s into the run
+b-gate.s: prompt 127148 tokens (127147 shared), first token after 0.6 s, 154 tokens in 99.1 s = 1.54 tok/s; began 281.3 s into the run
+b-second-language-en.s: prompt 127184 tokens (127183 shared), first token after 0.6 s, 240 tokens in 152.2 s = 1.57 tok/s; began 237.4 s into the run
+b-second-language-tower.s: prompt 127155 tokens (127154 shared), first token after 0.6 s, 160 tokens in 99.7 s = 1.59 tok/s; began 289.9 s into the run
+st-illness: prompt 127392 tokens (127377 shared), first token after 6.9 s, 96 tokens in 61.1 s = 1.55 tok/s; began 328.2 s into the run
+b-essay-second-language.s: prompt 127175 tokens (127174 shared), first token after 0.6 s, 240 tokens in 155.0 s = 1.54 tok/s; began 248.4 s into the run
+st-birth: prompt 127393 tokens (127377 shared), first token after 4.6 s, 120 tokens in 76.5 s = 1.56 tok/s; began 328.2 s into the run
+telescope.s: prompt 127395 tokens (127394 shared), first token after 0.6 s, 85 tokens in 52.1 s = 1.61 tok/s; began 366.8 s into the run
+st-university: prompt 127387 tokens (127377 shared), first token after 5.8 s, 134 tokens in 87.6 s = 1.52 tok/s; began 328.2 s into the run
+absent.s: prompt 127414 tokens (127413 shared), first token after 3.4 s, 141 tokens in 93.4 s = 1.50 tok/s; began 328.3 s into the run
+botanist: prompt 127400 tokens (127377 shared), first token after 1.1 s, 133 tokens in 85.8 s = 1.54 tok/s; began 339.2 s into the run
+telescope: prompt 127395 tokens (127378 shared), first token after 2.1 s, 145 tokens in 87.5 s = 1.64 tok/s; began 339.2 s into the run
+second-language-code.s: prompt 127408 tokens (127407 shared), first token after 0.6 s, 97 tokens in 59.0 s = 1.63 tok/s; began 371.6 s into the run
+lighthouse: prompt 127400 tokens (127379 shared), first token after 1.1 s, 120 tokens in 74.1 s = 1.61 tok/s; began 361.1 s into the run
+river: prompt 127393 tokens (127377 shared), first token after 1.0 s, 127 tokens in 77.0 s = 1.64 tok/s; began 363.4 s into the run
+absent: prompt 127414 tokens (127377 shared), first token after 2.3 s, 182 tokens in 113.9 s = 1.59 tok/s; began 328.2 s into the run
+second-language-prize: prompt 127405 tokens (127377 shared), first token after 1.1 s, 141 tokens in 90.6 s = 1.55 tok/s; began 354.0 s into the run
+st-order: prompt 127414 tokens (127377 shared), first token after 9.1 s, 181 tokens in 111.3 s = 1.62 tok/s; began 328.3 s into the run
+py-retry: prompt 127401 tokens (127379 shared), first token after 1.1 s, 160 tokens in 90.0 s = 1.77 tok/s; began 358.2 s into the run
+lighthouse.s: prompt 127400 tokens (127399 shared), first token after 0.6 s, 117 tokens in 75.4 s = 1.54 tok/s; began 373.9 s into the run
+second-language-code: prompt 127408 tokens (127377 shared), first token after 1.1 s, 154 tokens in 99.5 s = 1.54 tok/s; began 350.4 s into the run
+second-language-prize.s: prompt 127405 tokens (127404 shared), first token after 0.6 s, 132 tokens in 81.3 s = 1.61 tok/s; began 372.1 s into the run
+botanist.s: prompt 127400 tokens (127399 shared), first token after 0.6 s, 140 tokens in 89.0 s = 1.56 tok/s; began 365.6 s into the run
+st-authors: prompt 127397 tokens (127377 shared), first token after 5.8 s, 214 tokens in 135.4 s = 1.57 tok/s; began 328.2 s into the run
+py-retry.s: prompt 127401 tokens (127400 shared), first token after 0.6 s, 155 tokens in 96.8 s = 1.59 tok/s; began 373.3 s into the run
+two-hop: prompt 127428 tokens (127377 shared), first token after 2.3 s, 240 tokens in 144.9 s = 1.65 tok/s; began 328.2 s into the run
+river.s: prompt 127393 tokens (127392 shared), first token after 0.6 s, 160 tokens in 100.9 s = 1.58 tok/s; began 375.6 s into the run
+b-map: prompt 127146 tokens (127130 shared), first token after 1.0 s, 92 tokens in 54.0 s = 1.69 tok/s; began 426.1 s into the run
+two-hop.s: prompt 127428 tokens (127427 shared), first token after 3.4 s, 240 tokens in 150.5 s = 1.59 tok/s; began 328.3 s into the run
+explain-code: prompt 127418 tokens (127377 shared), first token after 3.4 s, 240 tokens in 154.2 s = 1.55 tok/s; began 328.2 s into the run
+st-goal: prompt 127398 tokens (127377 shared), first token after 4.6 s, 240 tokens in 153.6 s = 1.56 tok/s; began 328.2 s into the run
+st-summary: prompt 127398 tokens (127377 shared), first token after 8.1 s, 240 tokens in 150.7 s = 1.59 tok/s; began 328.3 s into the run
+st-picture: prompt 127398 tokens (127378 shared), first token after 6.9 s, 240 tokens in 152.4 s = 1.57 tok/s; began 328.3 s into the run
+explain-code.s: prompt 127418 tokens (127417 shared), first token after 1.1 s, 240 tokens in 152.4 s = 1.57 tok/s; began 334.0 s into the run
+b-organ: prompt 127147 tokens (127132 shared), first token after 1.0 s, 128 tokens in 70.8 s = 1.79 tok/s; began 421.7 s into the run
+b-absent.s: prompt 127166 tokens (127165 shared), first token after 4.3 s, 147 tokens in 87.7 s = 1.67 tok/s; began 405.1 s into the run
+b-map.s: prompt 127146 tokens (127145 shared), first token after 0.6 s, 114 tokens in 55.1 s = 2.05 tok/s; began 448.7 s into the run
+b-orchid.s: prompt 127152 tokens (127151 shared), first token after 0.6 s, 145 tokens in 63.5 s = 2.27 tok/s; began 441.4 s into the run
+b-second-language-medal: prompt 127153 tokens (127130 shared), first token after 1.1 s, 160 tokens in 73.7 s = 2.16 tok/s; began 431.1 s into the run
+b-orchid: prompt 127152 tokens (127130 shared), first token after 1.0 s, 149 tokens in 85.5 s = 1.73 tok/s; began 419.5 s into the run
+b-regatta: prompt 127154 tokens (127130 shared), first token after 1.0 s, 160 tokens in 81.0 s = 1.96 tok/s; began 425.1 s into the run
+b-py-backoff: prompt 127151 tokens (127130 shared), first token after 1.1 s, 160 tokens in 70.2 s = 2.26 tok/s; began 436.2 s into the run
+b-absent: prompt 127166 tokens (127130 shared), first token after 3.2 s, 182 tokens in 101.4 s = 1.78 tok/s; began 405.1 s into the run
+b-second-language-safe: prompt 127157 tokens (127130 shared), first token after 1.1 s, 160 tokens in 79.8 s = 1.99 tok/s; began 428.8 s into the run
+b-organ.s: prompt 127147 tokens (127146 shared), first token after 0.6 s, 142 tokens in 65.0 s = 2.17 tok/s; began 444.5 s into the run
+b-regatta.s: prompt 127154 tokens (127153 shared), first token after 0.6 s, 144 tokens in 64.9 s = 2.20 tok/s; began 445.7 s into the run
+b-py-backoff.s: prompt 127151 tokens (127150 shared), first token after 0.6 s, 160 tokens in 60.6 s = 2.62 tok/s; began 451.1 s into the run
+b-second-language-medal.s: prompt 127153 tokens (127152 shared), first token after 0.6 s, 160 tokens in 67.2 s = 2.37 tok/s; began 449.9 s into the run
+b-second-language-safe.s: prompt 127157 tokens (127156 shared), first token after 0.6 s, 160 tokens in 68.9 s = 2.31 tok/s; began 449.3 s into the run
+b-two-hop: prompt 127180 tokens (127130 shared), first token after 2.1 s, 240 tokens in 113.1 s = 2.11 tok/s; began 405.1 s into the run
+b-two-hop.s: prompt 127180 tokens (127179 shared), first token after 3.2 s, 240 tokens in 114.2 s = 2.09 tok/s; began 405.1 s into the run
+b-explain-code: prompt 127172 tokens (127130 shared), first token after 4.3 s, 240 tokens in 122.8 s = 1.95 tok/s; began 405.1 s into the run
+b-explain-code.s: prompt 127172 tokens (127171 shared), first token after 0.6 s, 240 tokens in 124.8 s = 1.91 tok/s; began 409.4 s into the run
+TOTAL 144 jobs through 32 requests, passes of up to 64 rows: 24384 tokens in 534.8 s = 45.59 tokens per second with all prompt work (2206 prompt rows computed, 18329119 taken from another request)
+TOTAL 879 passes, 30.5 rows per pass (26.7 of them generate), 608 ms per pass, 50.1 rows per second
+TOTAL copied drafts: 1207 rows for tokens that stood after an earlier place of the same text, 851 of them counted (71%); 282 passes gave more than one token to a request
+TOTAL documents: 2 in memory at a time of 6; a document came in from its file 4 times, 3.8 s in all
+TOTAL keys and values: at most 2.192 GB in use of 2.207 GB; a job waited for memory before 0 passes, requests sat out 696 passes; at the end 1.865 GB counted and 1.865 GB in the file
+TOTAL tokens per second in 30 s windows: 38.2 54.4 46.9 53.3 42.4 32.3 52.0 46.6 50.1 50.1 48.8 42.6 51.2 47.5 49.1 54.1 43.1 12.1
+passes by rows, sweep of lean.h for 17 to 32 rows (rows: count, ms): 1: 11, 373; 2: 21, 391; 3: 3, 374; 4: 3, 372; 5: 7, 380; 6: 8, 378; 7: 1, 374; 8: 1, 378; 9: 1, 390; 10: 4, 370; 11: 3, 374; 12: 3, 387; 13: 2, 384; 14: 5, 389; 16: 42, 390; 17: 3, 483; 18: 2, 489; 19: 4, 481; 20: 5, 499; 21: 4, 539; 22: 7, 513; 23: 2, 507; 24: 3, 514; 25: 4, 554; 26: 3, 543; 27: 4, 548; 28: 3, 531; 29: 2, 585; 30: 2, 561; 32: 649, 598; 34: 1, 935; 36: 1, 947; 39: 1, 944; 41: 1, 1036; 42: 1, 965; 46: 2, 1029; 47: 3, 1013; 48: 1, 1001; 49: 2, 1056; 50: 3, 1069; 52: 2, 1058; 53: 4, 1058; 54: 1, 1051; 55: 1, 1008; 56: 1, 986; 58: 1, 1133; 59: 1, 1114; 60: 1, 1073; 62: 2, 1115; 63: 2, 1049; 64: 35, 1102;
+seconds of thread 0: embed 0.6; norm+quant 8.4; sweep q g k v 31.6; barrier 15.5; attention 201.0; sweep o 14.5; sweep gate up 161.2; sweep down 82.6; head 13.4; waiting for the disk 5.8;

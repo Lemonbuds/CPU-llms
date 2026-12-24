@@ -1,0 +1,377 @@
+run,model,context_tokens,task,kind,mode,prompt_tokens,tokens,seconds,writing_seconds,passes,tokens_per_second,right,ended_by_model
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-0,math,greedy,237,238,13.336,10.934,32,17.85,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-97,math,greedy,226,237,11.769,10.839,32,20.14,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-194,math,greedy,214,295,15.973,15.051,43,18.47,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-291,math,greedy,225,267,10.874,9.855,29,24.55,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-388,math,greedy,221,266,13.138,12.265,38,20.25,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-485,math,greedy,208,240,11.612,11.026,34,20.67,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-582,math,greedy,224,362,16.878,15.966,48,21.45,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-679,math,greedy,199,230,14.296,13.493,40,16.09,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-776,math,greedy,201,228,10.356,9.714,30,22.02,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-873,math,greedy,216,272,11.623,10.634,32,23.4,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,intervals,code,greedy,219,395,21.923,20.97,62,18.02,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,roman,code,greedy,218,768,47.366,46.538,136,16.21,0,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,distance,code,greedy,237,768,30.266,29.074,81,25.38,0,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,order,code,greedy,212,572,30.043,29.224,80,19.04,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,cache,code,greedy,219,415,16.942,15.998,47,24.5,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,fix-search,edit,greedy,273,347,18.367,16.632,45,18.89,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,fix-report,edit,greedy,339,553,33.996,31.704,80,16.27,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,extract-order,json,greedy,236,215,10.714,8.541,25,20.07,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,extract-events,json,greedy,240,324,11.293,10.268,29,28.69,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-tcp,open,greedy,188,768,68.906,67.336,193,11.15,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-bayes,open,greedy,197,768,51.032,50.47,147,15.05,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-sky,open,greedy,178,261,22.915,21.431,61,11.39,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,summary-tree,open,greedy,386,247,16.743,13.678,36,14.75,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,summary-minutes,open,greedy,291,332,19.266,17.452,51,17.23,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-second-language,open,greedy,229,371,33.769,32.884,101,10.99,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-de,open,greedy,221,242,15.454,14.606,42,15.66,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-fr-en,open,greedy,272,130,11.725,10.331,30,11.09,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,second-language-advice,open,greedy,211,768,110.897,108.677,300,6.93,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,second-language-explain,open,greedy,193,570,80.068,78.316,236,7.12,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,letter,open,greedy,207,768,40.019,39.315,113,19.19,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,story,open,greedy,178,768,80.251,79.772,240,9.57,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,plan-trip,open,greedy,199,768,88.849,87.328,258,8.64,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,compare-db,open,greedy,189,768,56.415,55.694,155,13.61,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,sql,open,greedy,216,768,48.906,47.737,129,15.7,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,proof,open,greedy,180,768,51.164,49.304,135,15.01,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,puzzle,open,greedy,199,768,60.289,59.205,162,12.74,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,regex,open,greedy,201,768,43.752,41.986,124,17.55,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,history,open,greedy,185,768,84.991,84.425,219,9.04,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,essay,open,greedy,191,768,107.812,106.172,274,7.12,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,cpp-to-py,open,greedy,291,730,58.931,56.746,151,12.39,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-0,math,sample,237,240,19.465,16.529,43,12.33,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-97,math,sample,226,265,16.029,14.699,40,16.53,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-194,math,sample,214,230,14.062,12.919,35,16.36,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-291,math,sample,225,256,12.866,11.734,29,19.9,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-388,math,sample,221,323,19.859,18.622,49,16.26,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-485,math,sample,208,234,16.637,15.874,43,14.07,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-582,math,sample,224,358,21.591,20.262,54,16.58,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-679,math,sample,199,189,12.392,11.544,31,15.25,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-776,math,sample,201,230,13.233,12.36,34,17.38,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-873,math,sample,216,274,13.734,12.476,34,19.95,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,intervals,code,sample,219,453,26.821,25.672,69,16.89,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,roman,code,sample,218,768,59.618,58.624,156,12.88,0,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,distance,code,sample,237,768,42.016,40.766,101,18.28,0,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,order,code,sample,212,616,46.157,45.171,117,13.35,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,cache,code,sample,219,453,24.247,22.871,58,18.68,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,fix-search,edit,sample,273,420,27.367,25.475,67,15.35,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,fix-report,edit,sample,339,571,36.935,34.74,89,15.46,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,extract-order,json,sample,236,241,15.586,13.097,33,15.46,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,extract-events,json,sample,240,235,12.774,11.4,28,18.4,1,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-tcp,open,sample,188,768,80.015,77.578,207,9.6,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-bayes,open,sample,197,768,62.325,61.547,161,12.32,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-sky,open,sample,178,213,24.145,21.934,56,8.82,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,summary-tree,open,sample,386,299,24.053,20.479,53,12.43,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,summary-minutes,open,sample,291,216,18.241,15.811,42,11.84,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-second-language,open,sample,229,343,34.514,33.326,92,9.94,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-de,open,sample,221,102,14.563,13.345,35,7.0,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-fr-en,open,sample,272,366,18.51,16.669,45,19.77,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,second-language-advice,open,sample,211,768,118.875,116.815,310,6.46,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,second-language-explain,open,sample,193,663,110.496,108.623,293,6.0,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,letter,open,sample,207,335,33.792,32.837,90,9.91,,1
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,story,open,sample,178,768,69.519,69.058,185,11.05,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,plan-trip,open,sample,199,768,104.543,102.617,273,7.35,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,compare-db,open,sample,189,768,61.607,60.794,170,12.47,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,sql,open,sample,216,768,49.72,48.919,132,15.45,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,proof,open,sample,180,768,140.012,137.621,178,5.49,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,puzzle,open,sample,199,768,82.414,80.273,203,9.32,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,regex,open,sample,201,768,68.702,66.626,162,11.18,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,history,open,sample,185,768,97.137,96.23,247,7.91,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,essay,open,sample,191,768,116.107,114.189,280,6.61,,0
+glimmer-int4-short,"Muse Glimmer 1.5 30B, Meta's INT4",0,cpp-to-py,open,sample,291,702,58.32,56.088,141,12.04,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-0,math,greedy,237,238,15.536,12.784,32,15.32,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-97,math,greedy,226,237,12.291,11.412,29,19.28,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-194,math,greedy,214,295,18.361,17.516,45,16.07,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-291,math,greedy,225,267,11.395,10.565,28,23.43,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-388,math,greedy,221,266,14.666,13.82,37,18.14,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-485,math,greedy,208,240,14.418,13.767,33,16.65,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-582,math,greedy,224,362,19.842,18.921,48,18.24,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-679,math,greedy,199,230,14.843,14.202,37,15.5,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-776,math,greedy,201,228,11.615,10.984,31,19.63,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,math-873,math,greedy,216,272,11.823,11.013,29,23.01,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,intervals,code,greedy,219,395,25.133,24.307,61,15.72,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,roman,code,greedy,218,768,53.204,52.355,134,14.44,0,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,distance,code,greedy,237,768,30.723,29.572,77,25.0,0,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,order,code,greedy,212,572,28.731,28.033,74,19.91,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,cache,code,greedy,219,415,18.002,17.125,45,23.05,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,fix-search,edit,greedy,273,347,18.567,17.009,44,18.69,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,fix-report,edit,greedy,339,553,32.526,30.315,80,17.0,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,extract-order,json,greedy,236,215,11.914,9.612,25,18.05,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,extract-events,json,greedy,240,324,12.541,11.41,30,25.84,1,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-tcp,open,greedy,188,768,77.037,75.399,191,9.97,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-bayes,open,greedy,197,768,57.982,57.407,147,13.25,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,explain-sky,open,greedy,178,261,24.525,22.934,60,10.64,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,summary-tree,open,greedy,386,247,17.146,14.391,39,14.41,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,summary-minutes,open,greedy,291,332,20.858,19.216,51,15.92,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-second-language,open,greedy,229,371,38.32,37.455,99,9.68,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-de,open,greedy,221,242,17.494,16.654,42,13.83,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,translate-fr-en,open,greedy,272,130,13.246,11.694,30,9.81,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,second-language-advice,open,greedy,211,768,115.293,113.344,291,6.66,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,second-language-explain,open,greedy,193,570,92.379,90.576,227,6.17,,1
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,letter,open,greedy,207,768,43.634,42.968,111,17.6,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,story,open,greedy,178,768,92.326,91.886,242,8.32,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,plan-trip,open,greedy,199,768,96.028,94.284,253,8.0,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,compare-db,open,greedy,189,768,59.454,58.914,152,12.92,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,sql,open,greedy,216,768,48.344,47.504,122,15.89,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,proof,open,greedy,180,768,50.679,49.051,129,15.15,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,puzzle,open,greedy,199,768,63.426,62.772,158,12.11,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,regex,open,greedy,201,768,49.364,47.566,120,15.56,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,history,open,greedy,185,768,84.565,84.019,212,9.08,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,essay,open,greedy,191,768,106.204,104.478,267,7.23,,0
+glimmer-int4-short-first-version,"Muse Glimmer 1.5 30B, Meta's INT4",0,cpp-to-py,open,greedy,291,730,60.724,59.059,148,12.02,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-0,math,greedy,98,193,9.471,7.679,21,20.38,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-97,math,greedy,87,216,12.566,10.896,30,17.19,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-194,math,greedy,75,194,12.168,10.629,29,15.94,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-291,math,greedy,86,184,10.031,8.433,23,18.34,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-388,math,greedy,82,164,8.099,6.528,18,20.25,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-485,math,greedy,69,181,11.031,9.535,26,16.41,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-582,math,greedy,85,232,13.211,11.607,31,17.56,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-679,math,greedy,60,163,9.314,8.057,22,17.5,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-776,math,greedy,62,212,12.155,10.872,30,17.44,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,math-873,math,greedy,77,204,10.524,8.989,25,19.38,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,intervals,code,greedy,80,207,11.597,10.034,26,17.85,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,roman,code,greedy,79,668,31.364,29.789,82,21.3,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,distance,code,greedy,98,768,35.616,32.462,86,21.56,0,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,order,code,greedy,73,360,23.157,20.431,53,15.55,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,cache,code,greedy,80,396,19.399,17.838,48,20.41,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,fix-search,edit,greedy,134,302,18.823,16.258,44,16.04,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,fix-report,edit,greedy,200,359,22.346,18.919,50,16.07,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,extract-order,json,greedy,97,326,16.112,14.129,38,20.23,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,extract-events,json,greedy,101,379,19.523,17.544,47,19.41,1,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,explain-tcp,open,greedy,49,683,82.08,80.849,203,8.32,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,explain-bayes,open,greedy,58,768,56.062,52.979,132,13.7,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,explain-sky,open,greedy,39,329,39.599,36.969,91,8.31,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,summary-tree,open,greedy,247,493,26.898,22.038,54,18.33,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,summary-minutes,open,greedy,152,423,29.754,25.74,63,14.22,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,translate-second-language,open,greedy,90,382,42.666,40.083,103,8.95,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,translate-de,open,greedy,82,335,32.265,30.545,60,10.38,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,translate-fr-en,open,greedy,133,362,29.897,24.326,51,12.11,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-advice,open,greedy,72,768,135.641,133.983,311,5.66,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-explain,open,greedy,54,588,110.033,107.549,252,5.34,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,letter,open,greedy,68,489,71.881,69.085,142,6.8,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,story,open,greedy,39,768,112.26,109.467,256,6.84,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,plan-trip,open,greedy,60,768,123.229,120.733,277,6.23,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,compare-db,open,greedy,50,768,87.862,84.458,177,8.74,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,sql,open,greedy,77,535,44.374,41.039,90,12.06,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,proof,open,greedy,41,661,52.678,51.291,105,12.55,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,puzzle,open,greedy,60,389,43.37,40.426,83,8.97,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,regex,open,greedy,62,768,60.227,58.804,130,12.75,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,history,open,greedy,46,765,111.658,109.206,263,6.85,,1
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,essay,open,greedy,52,768,119.507,117.047,292,6.43,,0
+glimmer-int4-127k-tasks,"Muse Glimmer 1.5 30B, Meta's INT4",127377,cpp-to-py,open,greedy,152,707,72.228,68.027,155,9.79,,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,vault,needle,greedy,22,161,12.716,12.128,32,12.66,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,ferry,needle,greedy,27,144,11.35,10.549,27,12.69,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,botanist,needle,greedy,23,134,9.988,9.189,24,13.42,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,bridge,needle,greedy,18,123,9.145,8.396,22,13.45,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,recipe,needle,greedy,23,118,8.803,7.986,21,13.4,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,telescope,needle,greedy,18,145,10.815,9.734,24,13.41,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,password,needle,greedy,18,154,10.681,9.928,26,14.42,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,train,needle,greedy,22,125,10.659,9.895,26,11.73,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-code,needle,greedy,31,154,10.601,9.805,26,14.53,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-bus,needle,greedy,33,157,12.869,11.711,31,12.2,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-well,needle,greedy,23,164,11.616,10.838,29,14.12,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-prize,needle,greedy,28,141,9.129,8.326,22,15.45,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-cake,needle,greedy,27,150,11.346,10.564,29,13.22,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,py-const,needle,greedy,38,167,10.788,9.608,26,15.48,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,py-retry,needle,greedy,24,150,7.462,6.697,18,20.1,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,py-class,needle,greedy,19,143,10.435,9.695,26,13.7,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,chess,needle,greedy,22,125,8.373,7.606,20,14.93,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,lighthouse,needle,greedy,23,120,7.844,7.082,19,15.3,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,comet,needle,greedy,17,117,7.407,6.664,18,15.8,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,library,needle,greedy,19,163,10.743,9.995,27,15.17,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,river,needle,greedy,16,127,8.514,7.903,21,14.92,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,violin,needle,greedy,17,123,8.839,8.105,22,13.92,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,sum,calc,greedy,47,187,10.265,9.048,24,18.22,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,two-hop,calc,greedy,51,294,17.223,15.993,42,17.07,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,order,calc,greedy,46,259,19.748,18.525,48,13.12,0,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-en,calc,greedy,47,196,15.748,14.496,38,12.45,1,1
+glimmer-int4-127k-questions,"Muse Glimmer 1.5 30B, Meta's INT4",127377,absent,calc,greedy,37,184,17.751,15.353,41,10.37,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,vault,needle,greedy,22,161,20.123,19.067,33,8.0,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,ferry,needle,greedy,27,144,17.675,16.706,28,8.15,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,botanist,needle,greedy,23,134,13.722,12.93,24,9.77,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,bridge,needle,greedy,18,123,13.538,12.601,23,9.09,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,recipe,needle,greedy,23,118,12.795,11.989,22,9.22,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,telescope,needle,greedy,18,145,13.678,12.947,24,10.6,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,password,needle,greedy,18,154,15.501,14.782,27,9.93,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,train,needle,greedy,22,125,15.214,14.489,26,8.22,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-code,needle,greedy,31,154,15.51,14.615,27,9.93,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-bus,needle,greedy,33,157,18.12,16.777,32,8.66,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-well,needle,greedy,23,164,16.227,15.423,29,10.11,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-prize,needle,greedy,28,141,12.335,11.583,22,11.43,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-cake,needle,greedy,27,150,16.476,15.653,29,9.1,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,py-const,needle,greedy,38,167,14.802,13.513,26,11.28,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,py-retry,needle,greedy,24,150,10.042,9.238,18,14.94,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,py-class,needle,greedy,19,143,15.705,14.67,27,9.11,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,chess,needle,greedy,22,125,11.913,11.066,21,10.49,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,lighthouse,needle,greedy,23,120,10.493,9.728,20,11.44,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,comet,needle,greedy,17,117,11.031,10.25,19,10.61,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,library,needle,greedy,19,163,15.263,14.531,27,10.68,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,river,needle,greedy,16,127,12.31,11.712,22,10.32,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,violin,needle,greedy,17,123,13.625,12.822,23,9.03,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,sum,calc,greedy,47,187,16.768,15.088,25,11.15,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,two-hop,calc,greedy,51,294,25.807,24.04,41,11.39,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,order,calc,greedy,46,259,29.516,27.91,49,8.77,0,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,second-language-en,calc,greedy,47,196,22.811,21.159,38,8.59,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,absent,calc,greedy,37,184,25.786,23.943,42,7.14,1,1
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,summary,open,greedy,45,300,60.115,58.242,104,4.99,,0
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,essay-second-language,open,greedy,48,300,50.232,48.622,86,5.97,,0
+glimmer-int4-127k-questions-busy-host,"Muse Glimmer 1.5 30B, Meta's INT4",127377,explain-code,open,greedy,41,300,46.523,44.735,84,6.45,,0
+glimmer-int4-127k-free,"Muse Glimmer 1.5 30B, Meta's INT4",127377,summary,open,greedy,45,1200,176.719,175.69,461,6.79,,0
+glimmer-int4-127k-free,"Muse Glimmer 1.5 30B, Meta's INT4",127377,essay-second-language,open,greedy,48,1200,159.763,157.292,416,7.51,,0
+glimmer-int4-127k-free,"Muse Glimmer 1.5 30B, Meta's INT4",127377,explain-code,open,greedy,41,1200,103.392,100.978,268,11.61,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-0,math,greedy,98,221,11.529,9.735,30,19.17,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-97,math,greedy,87,219,11.721,10.214,30,18.68,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-194,math,greedy,75,179,9.564,8.082,25,18.72,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-291,math,greedy,86,198,9.404,7.944,23,21.05,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-388,math,greedy,82,144,7.279,5.779,16,19.78,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-485,math,greedy,69,166,8.86,7.411,22,18.74,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-582,math,greedy,85,260,13.122,11.657,35,19.81,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-679,math,greedy,60,166,8.158,7.006,21,20.35,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-776,math,greedy,62,164,9.831,8.603,25,16.68,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,math-873,math,greedy,77,202,9.086,7.656,23,22.23,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,intervals,code,greedy,80,281,15.353,13.823,43,18.3,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,roman,code,greedy,79,706,34.774,33.308,102,20.3,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,distance,code,greedy,98,741,31.844,29.769,85,23.27,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,order,code,greedy,73,368,21.147,19.235,56,17.4,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,cache,code,greedy,80,365,14.293,12.844,36,25.54,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,fix-search,edit,greedy,134,319,17.656,14.93,44,18.07,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,fix-report,edit,greedy,200,453,28.154,24.711,71,16.09,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,extract-order,json,greedy,97,273,14.658,12.468,34,18.62,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,extract-events,json,greedy,101,298,15.093,13.05,39,19.74,1,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,explain-tcp,open,greedy,49,642,64.87,63.782,194,9.9,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,explain-bayes,open,greedy,58,768,48.984,47.527,139,15.68,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,explain-sky,open,greedy,39,348,37.022,35.583,102,9.4,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,summary-tree,open,greedy,247,343,28.645,23.094,60,11.97,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,summary-minutes,open,greedy,152,424,24.366,21.878,66,17.4,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,translate-second-language,open,greedy,90,361,34.86,33.39,107,10.36,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,translate-de,open,greedy,82,328,18.552,17.114,52,17.68,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,translate-fr-en,open,greedy,133,364,20.118,17.638,55,18.09,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,second-language-advice,open,greedy,72,768,95.336,93.874,289,8.06,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,second-language-explain,open,greedy,54,749,109.813,108.339,329,6.82,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,letter,open,greedy,68,439,50.618,47.393,130,8.67,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,story,open,greedy,39,768,114.517,113.371,290,6.71,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,plan-trip,open,greedy,60,768,101.812,100.067,278,7.54,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,compare-db,open,greedy,50,768,55.556,54.027,165,13.82,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,sql,open,greedy,77,709,42.238,40.448,109,16.79,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,proof,open,greedy,41,768,48.879,47.505,131,15.71,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,puzzle,open,greedy,60,557,48.234,46.745,118,11.55,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,regex,open,greedy,62,768,47.476,46.135,126,16.18,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,history,open,greedy,46,705,94.763,92.801,254,7.44,,1
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,essay,open,greedy,52,768,99.327,97.689,270,7.73,,0
+lemon-drop-127k-tasks,Lemon Drop 30B 3-bit,127377,cpp-to-py,open,greedy,152,706,62.049,57.83,151,11.38,,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,vault,needle,greedy,22,177,13.755,12.708,32,12.87,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,ferry,needle,greedy,27,127,8.929,8.236,24,14.22,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,botanist,needle,greedy,23,116,8.555,7.901,22,13.56,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,bridge,needle,greedy,18,134,10.263,9.635,26,13.06,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,recipe,needle,greedy,23,124,9.396,8.684,24,13.2,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,telescope,needle,greedy,18,91,5.522,4.926,13,16.48,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,password,needle,greedy,18,156,12.792,11.963,33,12.2,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,train,needle,greedy,22,156,12.465,11.833,29,12.52,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,second-language-code,needle,greedy,31,131,9.629,8.885,21,13.6,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,second-language-bus,needle,greedy,33,105,9.648,8.379,21,10.88,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,second-language-well,needle,greedy,23,167,12.969,12.348,32,12.88,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,second-language-prize,needle,greedy,28,143,9.418,8.745,22,15.18,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,second-language-cake,needle,greedy,27,151,13.332,12.596,34,11.33,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,py-const,needle,greedy,38,174,14.034,12.562,26,12.4,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,py-retry,needle,greedy,24,170,9.533,8.858,23,17.83,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,py-class,needle,greedy,19,141,10.284,9.621,27,13.71,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,chess,needle,greedy,22,147,11.761,10.863,26,12.5,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,lighthouse,needle,greedy,23,140,9.889,9.134,23,14.16,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,comet,needle,greedy,17,140,10.01,9.15,25,13.99,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,library,needle,greedy,19,193,11.656,11.052,31,16.56,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,river,needle,greedy,16,127,9.781,9.247,27,12.98,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,violin,needle,greedy,17,122,7.907,7.287,19,15.43,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,sum,calc,greedy,47,218,14.697,13.381,35,14.83,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,two-hop,calc,greedy,51,294,16.004,14.625,41,18.37,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,order,calc,greedy,46,312,21.872,20.739,55,14.26,0,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,second-language-en,calc,greedy,47,193,14.244,13.015,37,13.55,1,1
+lemon-drop-127k-questions,Lemon Drop 30B 3-bit,127377,absent,calc,greedy,37,185,13.928,12.62,39,13.28,1,1
+lemon-drop-127k-free,Lemon Drop 30B 3-bit,127377,summary,open,greedy,45,1200,160.701,159.574,437,7.47,,0
+lemon-drop-127k-free,Lemon Drop 30B 3-bit,127377,essay-second-language,open,greedy,48,1200,144.098,142.742,440,8.33,,0
+lemon-drop-127k-free,Lemon Drop 30B 3-bit,127377,explain-code,open,greedy,41,914,70.781,69.051,210,12.91,,1
+lemon-drop-127k-sampled,Lemon Drop 30B 3-bit,127377,letter,open,sample,68,521,49.731,48.407,160,10.48,,1
+lemon-drop-127k-sampled,Lemon Drop 30B 3-bit,127377,story,open,sample,39,686,83.317,82.324,262,8.23,,1
+lemon-drop-127k-sampled,Lemon Drop 30B 3-bit,127377,plan-trip,open,sample,60,768,102.156,100.752,292,7.52,,0
+lemon-drop-127k-sampled,Lemon Drop 30B 3-bit,127377,compare-db,open,sample,50,768,63.471,61.815,176,12.1,,0
+lemon-drop-127k-sampled,Lemon Drop 30B 3-bit,127377,history,open,sample,46,743,90.154,88.055,264,8.24,,1
+lemon-drop-127k-sampled,Lemon Drop 30B 3-bit,127377,essay,open,sample,52,768,92.761,91.333,284,8.28,,0
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/0,code,greedy,290,261,12.954,,,20.15,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/1,code,greedy,283,357,19.386,,,18.42,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/2,code,greedy,250,265,15.372,,,17.24,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/3,code,greedy,284,238,14.078,,,16.91,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/4,code,greedy,281,336,16.964,,,19.81,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/5,code,greedy,261,248,14.303,,,17.34,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/6,code,greedy,279,342,16.574,,,20.64,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/7,code,greedy,259,197,13.2,,,14.92,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/8,code,greedy,276,249,15.371,,,16.2,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/9,code,greedy,266,247,13.12,,,18.83,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/10,code,greedy,305,550,29.673,,,18.54,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/11,code,greedy,244,348,21.286,,,16.35,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/12,code,greedy,268,240,16.303,,,14.72,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/13,code,greedy,236,183,11.1,,,16.49,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/14,code,greedy,225,172,11.378,,,15.12,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/15,code,greedy,234,276,15.478,,,17.83,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/16,code,greedy,240,189,10.507,,,17.99,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/17,code,greedy,336,569,22.07,,,25.78,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/18,code,greedy,254,342,19.935,,,17.16,,
+lemon-drop-humaneval20,Lemon Drop 30B 3-bit,0,HumanEval/19,code,greedy,271,323,15.39,,,20.99,,
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/0,code,greedy,168,296,6.304,5.252,,46.95,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/1,code,greedy,159,254,5.314,4.247,,47.8,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/2,code,greedy,129,179,3.872,3.027,,46.23,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/3,code,greedy,163,270,6.316,5.237,,42.75,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/4,code,greedy,161,262,5.504,4.539,,47.6,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/5,code,greedy,136,212,4.568,3.748,,46.41,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/6,code,greedy,156,317,7.048,5.86,,44.98,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/7,code,greedy,137,129,3.086,2.106,,41.81,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/8,code,greedy,154,240,5.157,4.231,,46.54,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/9,code,greedy,144,297,6.216,5.277,,47.78,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/10,code,greedy,186,512,11.381,9.957,,44.99,,0
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/11,code,greedy,120,346,7.123,6.268,,48.57,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/12,code,greedy,146,201,4.429,3.441,,45.38,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/13,code,greedy,114,198,4.019,3.243,,49.27,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/14,code,greedy,103,200,3.957,3.304,,50.54,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/15,code,greedy,112,148,3.128,2.367,,47.31,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/16,code,greedy,114,194,4.29,3.482,,45.22,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/17,code,greedy,211,386,9.979,8.48,,38.68,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/18,code,greedy,132,247,5.567,4.574,,44.37,,1
+bitnet-m1max-humaneval20,"BitNet b1.58 2B 4T, on an M1 Max",0,HumanEval/19,code,greedy,149,254,5.592,4.635,,45.42,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/0,code,greedy,191,162,7.937,6.763,,20.41,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/1,code,greedy,182,291,13.417,12.258,,21.69,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/2,code,greedy,152,88,4.571,3.52,,19.25,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/3,code,greedy,186,147,7.774,6.413,,18.91,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/4,code,greedy,184,303,14.867,13.623,,20.38,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/5,code,greedy,159,127,6.541,5.42,,19.41,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/6,code,greedy,179,282,13.497,12.288,,20.89,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/7,code,greedy,160,102,5.259,4.153,,19.4,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/8,code,greedy,179,157,7.832,6.546,,20.05,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/9,code,greedy,167,151,7.465,6.166,,20.23,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/10,code,greedy,209,249,11.168,9.904,,22.29,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/11,code,greedy,149,319,14.966,13.91,,21.32,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/12,code,greedy,169,143,7.438,6.232,,19.23,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/13,code,greedy,139,87,4.821,3.702,,18.05,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/14,code,greedy,126,151,7.24,6.223,,20.86,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/15,code,greedy,135,81,4.431,3.31,,18.28,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/16,code,greedy,137,147,7.002,5.973,,20.99,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/17,code,greedy,239,293,13.925,12.44,,21.04,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/18,code,greedy,155,180,8.753,7.448,,20.57,,1
+qwen-coder-m1max-humaneval20,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/19,code,greedy,172,278,12.858,11.664,,21.62,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/0,code,greedy,191,162,7.814,6.522,,20.73,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/1,code,greedy,182,291,13.419,12.127,,21.69,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/2,code,greedy,152,88,4.477,3.388,,19.65,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/3,code,greedy,186,147,6.582,5.391,,22.34,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/4,code,greedy,184,303,13.818,12.809,,21.93,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/5,code,greedy,159,127,6.107,4.932,,20.8,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/6,code,greedy,179,282,12.545,11.328,,22.48,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/7,code,greedy,160,102,5.018,3.965,,20.33,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/8,code,greedy,179,157,7.491,6.286,,20.96,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/9,code,greedy,167,151,7.656,6.4,,19.72,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/10,code,greedy,209,249,12.698,11.216,,19.61,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/11,code,greedy,149,319,16.884,15.648,,18.89,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/12,code,greedy,169,143,8.455,7.133,,16.91,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/13,code,greedy,139,87,5.616,4.363,,15.49,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/14,code,greedy,126,151,9.14,8.091,,16.52,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/15,code,greedy,135,81,5.347,3.981,,15.15,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/16,code,greedy,137,147,9.702,8.417,,15.15,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/17,code,greedy,239,293,17.329,15.529,,16.91,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/18,code,greedy,155,180,10.327,8.962,,17.43,,1
+qwen-coder-m1max-humaneval20-second-round,"Qwen2.5-Coder 3B, 4 bits, our kernels, on an M1 Max",0,HumanEval/19,code,greedy,172,278,14.893,13.573,,18.67,,1

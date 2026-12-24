@@ -9,7 +9,7 @@ that change that, from one research project of December 2026, sorted by processo
 
 On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, one user:
 
-- **6 to 11 times faster than llama.cpp** on the same machine with Qwen 3.8 27B, and about 8 times with Muse Glimmer 1.5 30B, against a file that fits the memory.
+- **6 to 11 times faster than llama.cpp** on the same machine with Qwen 3.8 27B, and about 8 times with Muse Glimmer 1.5 30B, against a file that fits the memory and without a drafter in llama.cpp ([details](docs/results.md)).
 - **Faster than reading speed after 130,000 tokens.** All four large models below still write 10 to 20 tokens a second on average with a long book in the context, and prose alone at 8 or more. People read about five.
 - **A 30B model in 3 bits that keeps its quality in our tests.** Lemon Drop solved 93.9% of HumanEval+; for Meta's own 4-bit weights another developer published 92.7%, measured with another program.
 - **It remembers what it read.** After a document of 127,000 to 132,000 tokens, Lemon Drop, Qwen and Inkling answered every question that a program can check: 26 of 26, 26 of 26 and 24 of 24.
@@ -24,8 +24,8 @@ On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, o
 | Inkling 2 Mini in three values (T-Inkling2-Mini by TernaryNet) | 20 to 29 in a story, 27 to 35 in code | 20.2 | 5.2 to 5.5, another file | [engine](engines/ternary/) |
 | BitNet b1.58 2B 4T (Microsoft) | 107.5 | not measured | 27.5 with the plain computation of this program, not llama.cpp | [engine](engines/bitnet/) |
 
-People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions, quality scores and
-the runs behind each number are in [docs/results.md](docs/results.md).
+People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions and quality scores are in
+[docs/results.md](docs/results.md), raw logs of the runs in [results/runs](results/runs/).
 
 ## Why run a model this way
 

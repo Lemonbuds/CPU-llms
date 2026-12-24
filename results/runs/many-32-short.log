@@ -1,0 +1,38 @@
+engine: 32 requests of up to 576 positions, 0.99 GB of keys and values at most; weights 13.07 GB in memory, 100% of them unpacked, 40 matrices read from disk every pass (disk 2.20 GB/s); loaded in 6 s
+q20_summary.greedy: prompt 272 tokens (153 copied), first token after 10.5 s, 95 tokens in 49.4 s = 1.90 tok/s
+q25_story.sample: prompt 172 tokens (150 copied), first token after 12.9 s, 113 tokens in 56.8 s = 1.97 tok/s
+q22_formal.greedy: prompt 192 tokens (151 copied), first token after 11.7 s, 123 tokens in 61.6 s = 1.98 tok/s
+q32_table.sample: prompt 194 tokens (149 copied), first token after 16.1 s, 126 tokens in 61.9 s = 2.02 tok/s
+q24_spanish.greedy: prompt 184 tokens (151 copied), first token after 12.9 s, 151 tokens in 74.2 s = 2.02 tok/s
+q19_press.sample: prompt 177 tokens (149 copied), first token after 9.4 s, 189 tokens in 91.9 s = 2.05 tok/s
+q23_french.sample: prompt 180 tokens (150 copied), first token after 12.3 s, 193 tokens in 93.0 s = 2.06 tok/s
+q31_second-language.greedy: prompt 181 tokens (149 copied), first token after 14.8 s, 192 tokens in 91.9 s = 2.08 tok/s
+q18_mrna.greedy: prompt 173 tokens (149 copied), first token after 8.8 s, 208 tokens in 100.6 s = 2.06 tok/s
+q27_email.sample: prompt 171 tokens (151 copied), first token after 13.5 s, 203 tokens in 97.2 s = 2.08 tok/s
+p5_summarize.greedy: prompt 315 tokens (149 copied), first token after 5.8 s, 220 tokens in 106.9 s = 2.05 tok/s
+p1_code_write.greedy: prompt 199 tokens (0 copied), first token after 2.7 s, 240 tokens in 116.3 s = 2.05 tok/s
+p2_code_edit.sample: prompt 313 tokens (149 copied), first token after 3.9 s, 240 tokens in 116.0 s = 2.06 tok/s
+p6_translate.sample: prompt 212 tokens (149 copied), first token after 6.4 s, 240 tokens in 115.4 s = 2.07 tok/s
+q07_sql.greedy: prompt 208 tokens (149 copied), first token after 7.0 s, 240 tokens in 115.2 s = 2.07 tok/s
+q08_c_words.sample: prompt 194 tokens (151 copied), first token after 7.6 s, 240 tokens in 115.1 s = 2.08 tok/s
+q10_shell.greedy: prompt 184 tokens (149 copied), first token after 7.6 s, 240 tokens in 115.1 s = 2.08 tok/s
+q12_pytest.sample: prompt 199 tokens (150 copied), first token after 8.2 s, 240 tokens in 114.8 s = 2.08 tok/s
+q16_algebra.greedy: prompt 180 tokens (149 copied), first token after 8.8 s, 240 tokens in 114.5 s = 2.09 tok/s
+q17_sky.sample: prompt 176 tokens (149 copied), first token after 8.8 s, 240 tokens in 114.5 s = 2.09 tok/s
+q21_json.sample: prompt 216 tokens (149 copied), first token after 11.7 s, 238 tokens in 112.4 s = 2.11 tok/s
+q26_poem.greedy: prompt 172 tokens (151 copied), first token after 13.5 s, 240 tokens in 112.1 s = 2.13 tok/s
+q28_recipe.greedy: prompt 175 tokens (151 copied), first token after 14.1 s, 240 tokens in 111.8 s = 2.14 tok/s
+q30_reviews.sample: prompt 201 tokens (149 copied), first token after 14.8 s, 240 tokens in 111.4 s = 2.15 tok/s
+p3_explain.greedy: prompt 202 tokens (46 copied), first token after 18.3 s, 240 tokens in 109.3 s = 2.19 tok/s
+p4_reason.sample: prompt 209 tokens (149 copied), first token after 19.8 s, 240 tokens in 108.4 s = 2.20 tok/s
+q09_js_bug.greedy: prompt 239 tokens (149 copied), first token after 22.1 s, 240 tokens in 106.6 s = 2.24 tok/s
+q11_regex.sample: prompt 199 tokens (149 copied), first token after 23.8 s, 240 tokens in 105.6 s = 2.26 tok/s
+q13_trains.greedy: prompt 211 tokens (150 copied), first token after 24.7 s, 240 tokens in 104.9 s = 2.28 tok/s
+q14_dice.sample: prompt 175 tokens (149 copied), first token after 25.5 s, 240 tokens in 104.4 s = 2.29 tok/s
+q15_pets.greedy: prompt 202 tokens (149 copied), first token after 26.8 s, 240 tokens in 103.6 s = 2.31 tok/s
+q29_rent_buy.sample: prompt 185 tokens (149 copied), first token after 27.7 s, 240 tokens in 103.0 s = 2.32 tok/s
+TOTAL 32 jobs through 32 requests, passes of up to 64 rows: 6851 tokens in 130.7 s = 52.40 tokens per second with all prompt work (1926 prompt rows computed, 4536 copied from another request)
+TOTAL 279 passes, 31.3 rows per pass, 469 ms per pass, 66.9 rows per second
+TOTAL tokens per second in 30 s windows: 25.6 71.5 64.5 55.6 31.5
+passes by rows (rows: count, ms): 1: 1, 274; 2: 2, 281; 3: 1, 274; 4: 1, 289; 5: 2, 287; 6: 2, 291; 7: 2, 288; 8: 5, 278; 9: 1, 284; 10: 1, 302; 11: 5, 299; 12: 3, 297; 14: 1, 297; 15: 1, 284; 17: 1, 457; 18: 1, 407; 19: 4, 467; 20: 2, 448; 21: 15, 427; 22: 4, 466; 23: 3, 450; 24: 6, 459; 25: 3, 446; 26: 9, 450; 27: 32, 443; 28: 20, 453; 29: 10, 474; 30: 8, 447; 31: 22, 442; 32: 71, 455; 38: 1, 859; 64: 39, 685;
+seconds of thread 0: embed 0.2; norm+quant 2.5; sweep q g k v 15.2; barrier 5.5; attention 9.8; sweep o 6.8; sweep gate up 53.7; sweep down 31.1; head 5.7; waiting for the disk 0.0;
