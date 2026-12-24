@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.so
+*.o
+*.dylib
+*.gguf
+*.safetensors
+*.bin
+!grids.bin
+build/

@@ -1,0 +1,93 @@
+# Results
+
+State of 24 December 2026. "Server" is a shared cloud machine with 4 virtual cores of a Xeon with AMX, 16 GB of memory (14.3 usable) and no graphics card. All speeds are for one user unless a line says otherwise, and count every token that the
+model writes, its reasoning included.
+
+## Speed after a short prompt, server
+
+| Model | This project, tokens/s | Without our changes, tokens/s | Test |
+|---|---:|---:|---|
+| Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | 0.08 in llama.cpp with the official file, which does not fit the memory; 1.57 with a file of 12.9 GB | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
+| Lemon Drop 30B 3-bit | **18.3** | not measured | first 20 tasks of HumanEval, prompts included |
+| Qwen 3.8 27B, ternary | **14 to 16** story, **20 to 26** code; 19.3 over 14 tasks with prompts | 2.3 and 2.3 in llama.cpp | sampled as the makers advise, quiet night hour |
+| the same, reading a text | **115 to 145** | 4 | |
+| Inkling 2 Mini, ternary | **20 to 29** story, **27 to 35** code | 5.2 and 5.5, with an ordinary file, because llama.cpp cannot read the ternary one | by day |
+| BitNet b1.58 2B | **107.5** | 27.5 for the plain computation in the same program | 48 tokens a reply, 20 runs, the same words in all |
+
+## Speed with about 130,000 tokens in the context, server
+
+| Model | Tokens before the task | Tokens/s | Right answers | Reading the document once |
+|---|---:|---:|---|---|
+| Glimmer, INT4 | 127,377 | 10.2 | 18 of 19 checkable tasks; 26 of 26 questions about the document | 55 minutes (later version: 37) |
+| **Lemon Drop 30B 3-bit** | 127,377 | **12.0** over 1,540 s; English prose, sampled 8.8; code 21.0 | 19 of 19; 26 of 26 | 37 to 55 minutes |
+| Qwen 3.8 27B, ternary | 131,658 | **13.4**; story 9 to 11, code 13 to 23 | 26 of 26 questions; 5 of 8 coding tasks with thinking | 26 minutes |
+| Inkling 2 Mini, ternary | 131,977 | **20.2** | 24 of 24 questions; 1 of 8 coding tasks | 18 minutes |
+
+Read these with care:
+
+- 127,377 tokens are 3,695 fewer than the 131,072 that "128K" stands for.
+- In both Glimmer rows 8 of the 40 replies were cut at 768 tokens.
+- In the speed runs of Lemon Drop the document had been read with Meta's INT4 weights. In a separate run the set read it by itself: again 26 of 26 questions, and 7 of 8 coding tasks passed all hidden tests.
+- In the long Lemon Drop run 272 MB, 2% of the weights, still came from the disk in every pass; the threads did not wait for them. With INT4 it was 1.2 GB, and they did.
+- llama.cpp was not given a document of this length. At its measured speed it would read Qwen's for nine hours or more.
+
+## Many requests at once, Glimmer INT4, server
+
+| Requests in a pass | Context of each | Tokens/s, all together |
+|---:|---|---:|
+| 32 | short prompts | 52.4 with all prompt work, about 70 while all write |
+| 32 | one shared document of 127,377 tokens | 34.8; up to 51 with a longer queue and 64 requests in a later version |
+
+One of 32 users gets about 1.5 tokens a second then: good for a queue of work, not for a conversation.
+
+## Changing a long context, Glimmer, server
+
+A conversation of 124,000 tokens: two lines replaced in 1.2 s, a chapter in 9.4 minutes; reading everything again takes about 38 minutes. How far the result is from a full rereading is in [the engine's notes](../engines/glimmer/long/README-edit.md).
+
+## Other processors
+
+See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). The only run of a whole model of these engines on an Apple processor so far was short of memory: Glimmer INT4 at 5 to 6 tokens/s on an M1 Max.
+
+## Quality
+
+### How far is Lemon Drop from Meta's original?
+
+KL divergence × 1,000 of the next token from the BF16 original, on held-out texts; smaller is closer.
+
+| | Size without embeddings and drafter | 8,704 tokens of text | 5,827 tokens of the model's replies |
+|---|---:|---:|---:|
+| **Lemon Drop 30B 3-bit** | 11.9 GB | **57.3** | 43.4 |
+| Meta's INT4 | 13.1 GB | 67.8 | **40.5** |
+| [Magnitude's IQ3_XXS](https://huggingface.co/magnitudedev/Muse-Glimmer-1.5-30B-GGUF) | 10.5 GB | 142.7 | 77.1 |
+
+### Benchmarks
+
+Beside each score: the same model without our changes, as published by others, and other models. Tests by others were run with other harnesses and settings, so small differences mean nothing.
+
+| Model here | Test | Score | The same model without our changes | Other models |
+|---|---|---:|---|---|
+| Lemon Drop 30B 3-bit, reasoning low | HumanEval+, all 164 | **93.9%** | 92.7% (INT4) [a] | o1-preview 89.0, Qwen2.5-Coder-32B 87.2, GPT-4o 87.2 [b] |
+| | MBPP+, all 378 | **78.6%** | not found | o1-preview 80.2, Qwen2.5-Coder-32B 77.0 [b] |
+| Lemon Drop, reasoning high | AIME 2026, all 30 | **93.3%** (79 to 98) | 80.0% (INT4, reasoning low) [a] | Qwen3.6-27B 94.1 [c] |
+| | GPQA Diamond, 50 of 198 | **88.0%** (76 to 94) | Glimmer 1.0: 83.5% [d] | Qwen3.8-27B 89.2, Gemma 4 31B 85.7 [c] |
+| | LiveCodeBench v6, 40 | **82.5%** (68 to 91) | 66.9% (INT4, reasoning low) [a] | Qwen3.8-27B 90.3, Qwen3.6-27B 83.9 [c] |
+| | MMLU-Pro, 70 | **84.3%** (74 to 91) | not found | Qwen3.6-27B 86.2, Gemma 4 31B 85.2 [c] |
+| | IFBench, 131 of 300, balanced | **74.2%** (66 to 82) | Glimmer 1.0: 77.0% [d] | Qwen3.8-27B 79.5, Gemma 4 31B 76.0 [c] |
+| Qwen 3.8 27B, ternary, without thinking | HumanEval+, all | **87.2%** | the version before, with thinking: 93.9% [e] | as above |
+| | MBPP+, all | **76.2%** | the version before, with thinking: 81.2% [e] | as above |
+| the same with thinking | HumanEval+ | *running* | | |
+| BitNet b1.58 2B | HumanEval+, all | 37.2% | 38.4% [f] | |
+| | GPQA / MMLU-Pro / IFBench / LiveCodeBench / AIME | 23.7 / 26.4 / 16.7 / 4.0 / 0 | not found | chance on GPQA is 25% |
+| Qwen2.5-Coder 3B, 4 bits, our kernels on an M1 Max | HumanEval+, all | 78.7% | 80.5% [g] | |
+| | GPQA / MMLU-Pro / IFBench / LiveCodeBench / AIME | 26.8 / 32.9 / 19.7 / 17.0 / 0 | 28.3 / 35.2 / – / 10.8 (other tasks) / – [g] | |
+
+Ranges in brackets are 95%. A reply that a limit cut counts as wrong; on HumanEval+ and MBPP+ the code written until then is tested. All scores, limits and sample sizes: [`results/benchmarks.csv`](../results/benchmarks.csv).
+We publish no questions and no replies, because GPQA's authors ask that its questions stay off the web.
+
+Sources: [a] [a developer's INT4 test](https://huggingface.co/seudonym/Muse-Glimmer-1.5-30B-QAD-INT4-MLX-4bit), [b] [EvalPlus](https://evalplus.github.io/leaderboard.html), [c] [OpenEvals](https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard) and the makers' cards,
+[d] [Meta's report on Glimmer 1.0](https://arxiv.org/abs/2610.24628), [e] [together.ai](https://www.together.ai/models/prism-ml-ternary-bonsai-27b), [f] [Microsoft's card](https://huggingface.co/microsoft/bitnet-b1.58-2B-4T), [g] [Qwen's report](https://arxiv.org/abs/2409.12186).
+
+## In practice
+
+People read about five tokens a second. With a short context ternary Qwen writes a story of 1,000 words in a minute and a half; llama.cpp takes ten minutes for it on this machine. A page of text is read in five seconds. A document of 130,000 tokens is still a matter of half an hour, so
+the engines save its context and load it again in seconds.

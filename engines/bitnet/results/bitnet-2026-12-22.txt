@@ -1,0 +1,9 @@
+moments 7 s
+gauge 9 s
+encoded in 20 s; cos2 after each stage [0.4537, 0.647, 0.8039, 0.9206]; rounding of P 4.2e-04; codes 115 MB
+2-bit body, dense BF16 head                       36.38 ms a token [33.57..46.01],  27.5 tokens/s, same tokens as the first arm in 20 of 20 runs
+2-bit body, int8 head                             21.32 ms a token [20.02..27.34],  46.9 tokens/s, same tokens as the first arm in 5 of 20 runs
+1.6-bit body, dense BF16 head                     33.99 ms a token [30.92..43.87],  29.4 tokens/s, same tokens as the first arm in 20 of 20 runs
+1.6-bit body that skips zeros, dense BF16 head    30.60 ms a token [28.16..35.32],  32.7 tokens/s, same tokens as the first arm in 20 of 20 runs
+1.6-bit body that skips zeros, certified head      9.30 ms a token [8.08..11.15], 107.5 tokens/s, same tokens as the first arm in 20 of 20 runs
+2-bit body that skips zeros, certified head       11.61 ms a token [9.98..13.16],  86.2 tokens/s, same tokens as the first arm in 20 of 20 runs

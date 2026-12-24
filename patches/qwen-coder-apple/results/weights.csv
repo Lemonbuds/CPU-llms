@@ -1,0 +1,8 @@
+role,type,tensors,bytes
+attention,q4_K,126,185794560
+attention,q6_K,18,7741440
+embedding,q4_K,1,175030272
+feed_forward,q4_K,90,1141309440
+feed_forward,q6_K,18,332881920
+head,q6_K,1,255252480
+norm_or_bias,f32,181,966656

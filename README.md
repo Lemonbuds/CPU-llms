@@ -1,0 +1,69 @@
+# CPU-LLMs
+
+Fast inference of open language models on ordinary processors, without a graphics card. This repository holds the engines, kernels, compression methods and measurements
+of one research project, December 2026, sorted by processor and by model. We trained nothing: every gain comes from the way the work is done, from
+rounding weights by linear algebra, and from ready-made compact models.
+
+**One user, one request at a time, on 4 virtual cores of a server (Xeon with AMX) with 16 GB of memory:**
+
+| Model | Tokens a second, short context | After about 130,000 tokens of context | The same model in plain llama.cpp on the same machine | Read more |
+|---|---:|---:|---:|---|
+| Muse Glimmer 1.5 30B, Meta's own 4-bit weights | 13.2 | 10.2 | 0.08 (does not fit the memory); 1.6 with a 12.9 GB file | [engine](engines/glimmer/) |
+| **Lemon Drop 30B 3-bit**, our rounding of Muse Glimmer 1.5 30B | 18.3 on short code questions | 12.0 | not measured | [model card](models/lemon-drop-30b-3bit/README.md) |
+| Qwen 3.8 27B in three values (Ternary Bonsai 2.5 by PrismML) | 14 to 16 in a story, 20 to 26 in code | 13.4 | 2.3 | [engine](engines/ternary/) |
+| Inkling 2 Mini in three values (T-Inkling2-Mini by TernaryNet) | 20 to 29 in a story, 27 to 35 in code | 20.2 | 5.2 to 5.5, another file | [engine](engines/ternary/) |
+| BitNet b1.58 2B 4T (Microsoft) | 107.5 | not measured | 27.5 with the plain computation of this program, not llama.cpp | [engine](engines/bitnet/) |
+
+People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions, quality scores and
+the runs behind each number are in [docs/results.md](docs/results.md).
+
+## Which one for my computer?
+
+| Processor | Memory | Take | Guide |
+|---|---|---|---|
+| Server Xeon with AMX (Sapphire Rapids and later) | 16 GB | Lemon Drop 30B 3-bit, or ternary Qwen 3.8 | [server-amx.md](docs/processors/server-amx.md) |
+| Intel or AMD with AVX-512 or AVX2 | 16 GB | ternary Qwen 3.8 | [avx512-avx2.md](docs/processors/avx512-avx2.md) |
+| the same | 24 GB or more | Glimmer with Meta's 4-bit weights, or ternary Qwen 3.8 | [avx512-avx2.md](docs/processors/avx512-avx2.md) |
+| Apple M1 and later | 16 GB | ternary Qwen 3.8 | [apple.md](docs/processors/apple.md) |
+| the same | 24 GB or more | Glimmer with Meta's 4-bit weights, or ternary Qwen 3.8 | [apple.md](docs/processors/apple.md) |
+
+For code that has to be right, Glimmer was the best of these models in our tests. Two commands try a computer:
+
+```sh
+python3 engines/ternary/setup.py ~/qwen          # builds the engine, fetches PrismML's 5.9 GB, converts it: Linux or Mac
+python3 engines/glimmer/src/setup.py ~/glimmer   # the same for Glimmer with Meta's 4-bit weights: 17 GB, 24 GB of memory
+```
+
+Both need a C++ compiler and Python 3. The first has run in full on Linux only. The second was tried with one layer of the model. On a Mac, Glimmer has run
+as a whole [once so far](docs/processors/apple.md), short of memory; Qwen 3.8 has not yet, only its kernels, with the same bits as on the server.
+
+## What is where
+
+| Directory | What | Processors |
+|---|---|---|
+| [`engines/glimmer`](engines/glimmer/) | Engine for Muse Glimmer 1.5 with draft trees, 128K of context, changes in the middle of a long context; [`rounding/`](engines/glimmer/rounding/) makes the 3-bit weights | AMX, AVX-512, AVX2, Apple and other ARM |
+| [`engines/glimmer-many`](engines/glimmer-many/) | Many requests in one pass of the same model | AMX |
+| [`engines/ternary`](engines/ternary/) | Engines for models with weights of three values: Qwen 3.8 27B and Inkling 2 Mini | Qwen: as above. Inkling: AMX |
+| [`engines/bitnet`](engines/bitnet/) | BitNet b1.58 2B, and an output matrix that proves its best word from half a bit a weight | AVX-512 |
+| [`patches/qwen-coder-apple`](patches/qwen-coder-apple/) | Faster 4 and 6-bit kernels for llama.cpp, tested with Qwen2.5-Coder 3B | Apple |
+| [`patches/glimmer-apple`](patches/glimmer-apple/) | Kernels for 2 and 3-bit Glimmer files in llama.cpp, long-context attention, reading with Accelerate | Apple |
+| [`models/`](models/) | Model cards of weights that we changed | |
+| [`docs/`](docs/) | [Methods](docs/methods.md), [results](docs/results.md), [what did not work](docs/dead-ends.md), [work on Apple processors with llama.cpp](docs/apple-llama-cpp.md) | |
+
+## Names
+
+Only weights with new values get a name of ours. **Lemon Drop 30B 3-bit** is Muse Glimmer 1.5 30B by Meta, rounded again from the BF16 original to 3 and 4 bits. It is not a new model, it was
+not trained further, and Meta has neither made nor approved it. All other models keep their makers' names, because we only change the order in which their weights lie in memory
+or round small helper matrices.
+
+## Limits
+
+- One type of server measured in full. The numbers for other processors come from the same server with instructions switched off, or from made-up models of the right size on a Mac.
+- The server is shared, and its speed changes by a third between quiet and busy hours.
+- The benchmark scores marked as samples have ranges of 8 to 14 points each way.
+- Open: a further 3-bit set, coding tests of Qwen 3.8 with thinking, and whole models on a Mac with enough free memory. They will be added here.
+
+## Licence and thanks
+
+The code is under the [Apache License 2.0](LICENSE). Models keep the licences of their makers, listed in [NOTICE](NOTICE) with everything that this work builds on. Much of the code and text was
+written with AI coding agents and checked by the tests in this repository.

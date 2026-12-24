@@ -1,0 +1,110 @@
+// The codes and the matrix products against plain loops, bit for bit: four codes, 1 to 96 positions, sets of eight and of four strips. Before them the tile
+// products of BF16 numbers that the attention uses, with 1 to 16 rows.
+//   g++ -O3 -march=native -std=c++17 test_kernels.cpp -o test_kernels && ./test_kernels
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include "sweep.h"
+
+template <class X> static X *lines(size_t n) { X *p = (X *)aligned_alloc(4096, (n * sizeof(X) + 4095) & ~4095ul); memset((void *)p, 0, n * sizeof(X)); return p; }
+
+// Tile products of BF16 numbers: even and odd products are added up apart, from zero, then both to what the tile had. Returns the number of wrong sums.
+static long floats_wrong(long &checked) {
+    std::mt19937 rng(8); std::normal_distribution<float> normal(0, 1); alignas(64) uint16_t a[2][16][32], w[2][16][32]; alignas(64) float sums[16][16]; float plain[16][16]; long wrong = 0;
+    const auto real = [](uint16_t x) { const uint32_t bits = (uint32_t)x << 16; float f; memcpy(&f, &bits, 4); return f; };
+    for (int n = 1; n <= 16; n++) for (int again = 0; again < 20; again++) {
+        for (auto *tile : {a, w}) for (int part = 0; part < 2; part++) for (auto &row : tile[part]) for (auto &x : row) { const float f = normal(rng); uint32_t bits; memcpy(&bits, &f, 4); x = bits >> 16; }
+        for (int m = 0; m < 16; m++) for (int i = 0; i < 16; i++) plain[m][i] = sums[m][i] = normal(rng);
+        for (int part = 0; part < 2; part++) for (int m = 0; m < n; m++) for (int i = 0; i < 16; i++) {
+            float even = 0, odd = 0;
+            for (int k = 0; k < 16; k++) even = fmaf(real(a[part][m][2 * k]), real(w[part][k][2 * i]), even), odd = fmaf(real(a[part][m][2 * k + 1]), real(w[part][k][2 * i + 1]), odd);
+            plain[m][i] += even + odd;
+        }
+        tile_rows(n); _tile_loadd(0, sums, 64);
+        for (int part = 0; part < 2; part++) { _tile_loadd(4, a[part], 64); _tile_loadd(6, w[part], 64); _tile_dpbf16ps(0, 4, 6); }
+        _tile_stored(0, sums, 64); tile_rows(16); __asm__ volatile("" ::: "memory");
+        for (int m = 0; m < n; m++) for (int i = 0; i < 16; i++) wrong += memcmp(&sums[m][i], &plain[m][i], 4) != 0;
+        checked += 16 * n;
+    }
+    return wrong;
+}
+
+int main() {
+    if (!tiles_on()) { puts("no AMX"); return 1; }
+
+    // Random weights, most of them like the model's, one output in nine nearly uniform (many rare symbols and patches).
+    const Table T = table(); long checked = 0; std::mt19937 rng(7); long wrong = floats_wrong(checked); std::normal_distribution<float> normal(0, 1);
+    printf("tile products of BF16 numbers: %ld checked, %ld wrong\n", checked, wrong);
+    for (int groups : {6, 30}) {                                                  // with 30 groups more than 16 positions take a set in pieces
+    const long strips = groups == 6 ? 20 : 12, blocks = strips / 2 * groups, N = 16 * strips; std::vector<DoubleBlock> B(blocks);           // sets of 8 strips and one of 4
+    for (auto &x : B) for (int n = 0; n < 32; n++) {
+        const float mean = 7.5f + normal(rng), spread = rng() % 9 ? 2.7f : 6.f;
+        for (auto &c : x.code[n]) c = std::min(15.f, std::max(0.f, std::rint(mean + spread * normal(rng))));
+        x.scale[n] = _cvtss_sh(.01f * std::exp(.5f * normal(rng)), 0); x.offset[n] = _cvtss_sh(-(float)(1 + rng() % 3600) / 256 - (rng() % 500 ? 0 : 1.f / 2048), 0);
+    }
+    for (int code : {PACKED, TABLED, COARSE, BOOK}) {
+        const auto rng_before = rng; const auto normal_before = normal;
+        if (code == COARSE) for (auto &x : B) for (int n = 0; n < 32; n++) round_to_3_bits(x, n);
+        if (code == BOOK) for (auto &x : B) for (int n = 0; n < 16; n++) {
+            for (int i = 0; i < 256; i++) { const int z = rng() % 64; x.code[n][i] = PAIR_VALUES[z]; x.code[n + 16][i] = PAIR_VALUES[64 + z]; }
+            for (int k : {n, n + 16}) x.offset[k] = _cvtss_sh(-ZERO, 0);
+        }
+        const size_t gap = blocks * stream_bytes(code) + 4096 + 64; uint8_t *const q = lines<uint8_t>(gap * streams(code)), *const records = lines<uint8_t>(blocks * 2048), *end = records; std::vector<uint32_t> at; long patches = 0;
+        for (long i = 0; i < blocks; i++) {
+            if (i % (SET / 2 * groups) == 0) at.push_back(end - records);
+            const uint8_t *const r = end; end = encode(code, T, B[i], q, gap, i, end); if (!end) { puts("cannot encode"); return 1; }
+            if (code == TABLED) patches += r[PATCHES];
+        }
+        const uint8_t *r = records; for (long i = 0; i < blocks; i++) { DoubleBlock C; r = decode(code, T, q, gap, i, r, C); wrong += memcmp(&C, &B[i], sizeof C) != 0; }
+        uint8_t *const one = lines<uint8_t>(blocks * block_bytes(code));           // the same in one stream, put together in pieces that end anywhere
+        for (size_t i = 0, n = 64 * 1001; i < gap * streams(code); i += n) join(code, gap, blocks, q + i, i, std::min(i + n, gap * streams(code)), one);
+        if (code == PACKED) turn_over(q, gap * streams(PACKED));
+        Weights w; w.code = code; w.groups = groups; w.q = q; w.lie(gap); w.side = records; w.at = at.data();
+        Weights joined = w; if (ONE_STREAM && code != TABLED) joined.q = one, joined.lie(gap, true);
+        if (code == TABLED) {                                                     // unpacked by the loader's function: the same bytes as encoded as PACKED
+            const size_t g = gap - blocks * (stream_bytes(TABLED) - stream_bytes(PACKED)); uint8_t *const a = lines<uint8_t>(g * 16), *const c = lines<uint8_t>(g * 16), *const ra = lines<uint8_t>(blocks * WIDE), *const rc = lines<uint8_t>(blocks * WIDE), *e = ra; std::vector<uint32_t> to;
+            for (long i = 0; i < blocks; i++) { if (i % (SET / 2 * groups) == 0) to.push_back(e - ra); e = encode(PACKED, T, B[i], a, g, i, e); }
+            Weights p; p.code = PACKED; p.groups = groups; p.q = c; p.lie(g); p.side = rc; p.at = to.data();
+            uint8_t *const together = lines<uint8_t>(blocks * block_bytes(PACKED)), *const d = lines<uint8_t>(blocks * block_bytes(PACKED)); join(PACKED, g, blocks, a, 0, g * 16, together);
+            const auto all = [&] { for (long s = 0; s < strips; s += SET) unpack(T.symbol, w, p, s / SET, std::min<long>(SET, strips - s) / 2 * groups); };
+            all(); for (int k = 0; k < 16; k++) turn_over(a + k * g, blocks * stream_bytes(PACKED));
+            wrong += memcmp(a, c, g * 16) || memcmp(ra, rc, blocks * WIDE); p.q = d; p.lie(g, true); all(); wrong += memcmp(together, d, blocks * block_bytes(PACKED)) != 0; free(together); free(d); r = records; size_t sizes = 0; for (long i = 0; i < blocks; i++) sizes += side_bytes(TABLED, r), r = skip(TABLED, r);
+            wrong += r != end || sizes != (size_t)(e - ra); free(a); free(c); free(ra); free(rc);
+        }
+
+        std::vector<uint16_t> length((strips + SET - 1) / SET * groups * 2);
+#if APPLE_UNIT
+        if (code == PACKED) for (long s = 0; s < strips; s += SET) apple::lengths(w, s / SET, (int)std::min<long>(SET, strips - s) / 2, length.data());
+#endif
+        for (int M : {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 32, 40, 48, 64, 65, 80, 96}) {
+            Acts A; A.groups = groups; A.q = lines<int8_t>(Acts::codes(M, groups)); A.f = lines<float>(Acts::floats(M, groups));
+            for (int m = 0; m < M; m++) for (int b = 0; b < groups; b++) {
+                float x[256]; for (auto &v : x) v = normal(rng);
+                if (b % 4 == 1) x[m] *= 30; if (b % 4 == 2) x[m] *= 3; if (b % 4 == 3) for (auto &v : x) v = v < 0 ? -1 : 1;        // apple.h takes a group in one to eight pieces, depending on its numbers
+                quantize(x, A, m, b);
+            }
+            std::vector<float> whole(M * N), parts(M * N), plain(M * N);
+            sweep(T.symbol, M % 2 ? w : joined, 0, strips, A, M, whole.data(), N);
+            Weights measured = M % 2 ? joined : w; if (APPLE_UNIT && code == PACKED) measured.length = length.data();
+#if APPLE_UNIT
+            apple::from = 1;                                                      // once with it for any number of positions, once as in the engine
+#endif
+            { const apple::Same same; for (long s = 0; s < strips; s += SET) sweep(T.symbol, measured, s, std::min<long>(SET, strips - s), A, M, parts.data() + 16 * s, N); }
+#if APPLE_UNIT
+            apple::from = 17;
+#endif
+            for (long s = 0, i = 0; s < strips; s += SET) for (int b = 0; b < groups; b++) for (long d = s; d < std::min<long>(strips, s + SET); d += 2, i++) for (int n = 0; n < 32; n++) for (int m = 0; m < M; m++) {
+                const int8_t *const a = A.tiles(m / 16, b); int sum = 0; for (int j = 0; j < 256; j++) sum += B[i].code[n][j] * a[1024 * (j / 64) + 64 * (m % 16) + j % 64];
+                float &y = plain[m * N + 16 * d + n]; y = fmaf(fmaf(_cvtsh_ss(B[i].offset[n]), *A.sum(m, b), (float)sum), _cvtsh_ss(B[i].scale[n]) * *A.scale(m, b), y);
+            }
+            for (long i = 0; i < M * N; i++) wrong += memcmp(&whole[i], &plain[i], 4) || memcmp(&parts[i], &plain[i], 4);
+            checked += M * N; free(A.q); free(A.f);
+        }
+        printf("%d groups, %s: %.1f bytes per 4096 weights, %ld patches\n", groups, code == PACKED ? "PACKED" : code == TABLED ? "TABLED" : code == COARSE ? "COARSE" : "BOOK", (blocks * stream_bytes(code) * streams(code) + (end - records)) / (2. * blocks), patches);
+        free(q); free(one); free(records); if (code == BOOK) rng = rng_before, normal = normal_before;
+    }
+    }
+    printf("%ld outputs checked, %ld wrong\n", checked, wrong); return wrong != 0;
+}
