@@ -12,6 +12,7 @@ M1 and later. Two ways: the engines of this repository, or llama.cpp with our pa
 |---|---:|---:|---:|
 | Short context | **19.8** | **22.6** | 63 |
 | After 4,096 tokens of a book | 20.3 | 20.7 | |
+| After 131,072 tokens of it, 11.4 GB of memory | 9.0 | 9.4 | 27 on average: 81 minutes |
 
 **Glimmer with Meta's 4-bit weights has run as a whole twice**, on an M1 Max with 32 GB, 8 threads and other programs open. In the second run all weights were in memory (15.0 GB). Its speed depended on whether macOS had memory to spare:
 

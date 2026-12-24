@@ -51,7 +51,7 @@ A conversation of 124,000 tokens: two lines replaced in 1.2 s, a chapter in 9.4 
 
 ## Other processors
 
-See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). On an M1 Max Qwen 3.8 wrote a story at 19.8 and code at 22.6 tokens/s and read at 63, beside other programs. Glimmer INT4 ran there too: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
+See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). On an M1 Max Qwen 3.8 wrote a story at 19.8 and code at 22.6 tokens/s and read at 63, beside other programs; after 131,072 tokens 9.0 and 9.4. Glimmer INT4 ran there too: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
 
 ## Quality
 

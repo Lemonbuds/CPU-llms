@@ -57,6 +57,28 @@ AI void fetch_part(const uint8_t *p, int k, int parts) {
     }
 }
 
+// The same with next to no instructions besides the hints: 59 lines take as many as the arithmetic of a position otherwise. PART of PARTS is known when this is
+// compiled, and the far hints come from a pointer of their own, 60 for a group. They go through four pages at a time as well, but each of these is a quarter of a page
+// farther than the one behind it, so that the machine's own fetching, which begins anew in every page, does not begin in all four at once.
+#ifndef FAR_LINES
+#define FAR_LINES 384
+#endif
+struct Fours {
+    enum { PAGES = 4, EACH = (TRIPLE_LINES + PAGES - 1) / PAGES * PAGES, STEP = 3072 }; const char *far;      // far: the line in the first of the four pages, whose last quarter is next
+    __attribute__((always_inline)) explicit Fours(const uint8_t *p) { const size_t x = (size_t)p / 64 + FAR_LINES - 192; far = (const char *)(x / 64 * 4096 + STEP + x % 64 / 4 * 64); }
+    template <int L, int END> __attribute__((always_inline)) static void near(const uint8_t *p) { if constexpr (L < END) { _mm_prefetch((const char *)p + 64 * L + FETCH_NEAR, _MM_HINT_T0); near<L + 1, END>(p); } }
+    template <int L, int END> __attribute__((always_inline)) void more(int group) {
+        if constexpr (L < END) { _mm_prefetch(far + STEP * (L % PAGES), _MM_HINT_T1); if constexpr (L % PAGES == PAGES - 1) if (L < EACH - 1 || group % PAGES) { far += 64; if (!((size_t)far & 4095)) far += STEP; } more<L + 1, END>(group); }      // the last four of every fourth group again: 59 lines, not 60
+    }
+    // One of 16 parts of these hints, where that is known only when it runs.
+    __attribute__((always_inline)) void sixteenth(const uint8_t *p, int group, int part) {
+        if (FETCH_NEAR > 0) near<0, 4>(p + TRIPLE_LINES * part / 16 * 64); if (FETCH_FAR > 0 && part < 15 - (group % PAGES == PAGES - 1)) { for (int i = 0; i < PAGES; i++) _mm_prefetch(far + i * STEP, _MM_HINT_T1); far += 64; if (!((size_t)far & 4095)) far += STEP; }
+    }
+    template <int PART, int PARTS> __attribute__((always_inline)) void part(const uint8_t *p, int group) {      // for the group whose lines are at p
+        if constexpr (FETCH_NEAR > 0) near<TRIPLE_LINES * PART / PARTS, TRIPLE_LINES * (PART + 1) / PARTS>(p); if constexpr (FETCH_FAR > 0) more<EACH * PART / PARTS, EACH * (PART + 1) / PARTS>(group);
+    }
+};
+
 // One panel, N positions: y[i][16] for i < N.
 template <int KIND, int N> static __attribute__((noinline)) void few(const uint8_t *p, const Acts &a, int row, float *y, size_t ys) {
     const int in = a.in, blocks = in / 32, H = (KIND - 64) / 2, SHIFT = KIND == FOUR ? 3 : KIND == FIVE ? 4 : 7; const int8_t *q = a.q + (size_t)row * in; const float *s = a.s + (size_t)row * blocks; const int32_t *sum = a.sum + (size_t)row * blocks;

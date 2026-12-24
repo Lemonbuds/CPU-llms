@@ -94,17 +94,27 @@ with the small tables that AVX2 and ARM have. All three versions on the server o
 | AVX-512 and AMX | 12.9 | 20.4 | 111, 137, 190, 267 | 115 to 145 |
 | AVX-512 without AMX (Ice Lake, Zen 4 and later) | 14.3 | 20.2 | 111, 134, 219, 423 | 36 to 42 |
 | AVX2 only (nearly every x86 processor since 2013) | 6.6 | 8.5 | 204, 353, 572, 1016 | 15 |
-| Apple M1 Max, 8 threads, beside other programs, the least busy of several runs | 19.8 | 22.6 | 89, 166, 288, 796 | 54 to 63 |
+| Apple M1 Max, 8 threads, beside other programs | 19.8 | 22.6 | 89, 166, 288, 796 | 63 |
+
+The three x86 rows are from before the faster look-ups (point 2 below). With AVX2 only these write the same story 1.7 times and the same code 1.4 times as fast: 7.6 and 7.9 tokens a second where the version before,
+in turns with it in a busy hour, had 4.5 and 5.8.
 
 With a short context AMX matters for reading, and for passes of 6 words and more since the change under point 2 below, which came after the two speeds in the first row. Otherwise a processor with AVX-512 waits for its
 memory and not for its arithmetic. The three x86 versions wrote the same 200 words of code; the first story differs, because with AMX the message is read with other roundings.
+The Mac's speeds come from `checks/speed.py`, 200 words each; its words are the same as those of the server without AMX. After the first 4,096 tokens of a book it wrote the story at 20.3 and the code at 20.7. The model took
+7.9 GB of memory there. After 131,072 tokens of the book it wrote the story at 9.0 and the code at 9.4, with 11.4 GB of memory. Reading them took 81 minutes, at 64 tokens a second in the beginning and 17 in the end; other programs kept the Mac busy all the time.
 
 After 131,658 tokens the search in the document adds arithmetic, and there AMX helps. In a busy hour of the day, in turns: with AMX 9 tokens a second in the story and 13 in code, with AVX-512 only 6 to 7 and 9 to 11, with
 AVX2 only 3.6 and 5.2.
 
 [`checks/machine.cpp`](checks/machine.cpp) tries any computer in a minute without the 5.9 GB of the model: it makes up a model of the same sizes, measures passes and reading, and prints a checksum
 that has to be the same everywhere, with any number of threads. The Mac gives it too. Its first version there was half as fast: the processor starts four additions at once, but one into the same register as the last has to wait three
-ticks for it ([`narrow.h`](inkling/narrow.h), [`checks/cores.cpp`](checks/cores.cpp)). It also reads weights 10% faster when nobody asks for them ahead, which the Xeon needs. For reading, the engine also has kernels for the matrix unit of these processors ([`apple.h`](inkling/apple.h)).
+ticks for it ([`narrow.h`](inkling/narrow.h), [`checks/cores.cpp`](checks/cores.cpp)). It also reads weights 10% faster when nobody asks for them ahead, which the Xeon needs. For reading, the engine also has kernels for the matrix unit of these processors ([`apple.h`](inkling/apple.h)): 512 tokens take 6.8 seconds with it and
+13.4 with the vector units (8 threads, products with the weights alone).
+
+For writing, the matrix unit does not help so far. The same file has a way to do it with the same numbers: a weight is half the sum of two signs, an input a sum of eight, and one instruction counts the equal ones among 16 signs of 32 outputs
+and 32 rows. On the M1 Max all weights for 1, 2, 3, 4 and 8 positions take 70, 80, 95, 107 and 229 ms this way and 47, 58, 79, 101 and 191 with the vector units. The counting itself would take 30 ms for four positions
+([`checks/apple_times.cpp`](checks/apple_times.cpp)), but bringing the counts from the unit to the cores takes as long again and more. So the engine does not use it.
 
 **Other programs on the same computer.** The threads of an engine work on the same thing and wait for each other many times in a pass. So another program that takes one of four processors, or a slow
 core, holds up all of them. The engine for Qwen writes in stages that do not wait for any thread ([`stages.h`](inkling/stages.h), point 10 below). With one busy program beside it, tokens a second:
@@ -142,6 +152,11 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
    a position, where the plain product needs three. In passes of 6 positions and more the same weights are opened once, 24 KB at a time in the first-level cache, and multiplied in
    AMX tiles, with the same result to the last bit. Taking each weight from memory and multiplying it takes 121 ms for a pass of 6 positions, 134 for 8 and 212 for 16; with the look-up it was 135, 180 and 360. That makes
    code 7% faster, in turns with the version before, and changes nothing for stories, whose passes are shorter.
+   Since noon of 24 December the look-ups are faster too, with the same results to the last bit. The tables hold every sum plus 128, because one factor of the products has no sign, and what that adds depends on
+   how many minus signs a row has. Taking it off cost an addition for every product. Now the free last place of every row holds how uneven its signs are, so that it takes itself off. The hints that ask for lines
+   ahead need next to no arithmetic any more, and as many sums at a time are under way as there are registers for. In turns with the version before in a busy hour, a whole pass with 1, 2, 3, 4, 6 and 8 positions is 1.0, 1.02, 1.09,
+   1.10, 1.03 and 1.02 times as fast with AMX, 1.0, 1.0, 1.04, 1.03, 1.12 and 1.17 times with AVX-512 only, and **1.82, 1.84, 1.70, 1.35, 1.32 and 1.27 times with AVX2 only**. There the bytes of two look-ups are now
+   paired before they get their signs, and codes that only one to three positions need are not written down first.
 3. **Computing while fetching.** Four cores get at most 67 GB a second out of this memory, in whatever order they ask, so a pass over 5.9 GB takes at least 88 ms. They can compute meanwhile, but only
    if every line is asked for long before it is needed and never many at once. So the lines of a block of weights are asked for at an even pace, 32 KB ahead and from four pages in turn.
    With this and the packed values of point 9, passes of 3 to 8 positions after the long document became 9 to 16% shorter.
@@ -164,11 +179,12 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
 9. **128K of context.** After so many words about half of a query's weight lies on the last thousand of them, and the other half is spread thinly over nearly all the rest.
    Nothing of it can be left out, but nothing of it has to be known well either. So the keys and values of all words are kept in two halves of 4 bits, and only the last thousand words are always computed in full 8 bits.
    - **Qwen: a sample** ([`older.h`](bonsai/older.h)). A pass reads the upper halves of all keys, 128 bytes a word, and guesses from them how much each word weighs. Then every word takes part with odds in
-     proportion to its weight and to the size of its value, and one that does counts for those that do not: it is divided by its odds. So the sums come out right on average, up to rounding (on made-up data the sum of the weights is 1 to 2% low, which the answer, divided by it, hardly shows). About 550 of the 131,000
-     words are enough for a good answer. The heavy ones among them, whose odds are one, are computed from both halves. All others count the same, because weight times size over odds is the same number for each. So
+     proportion to its weight and to the size of its value, and one that does counts for those that do not: it is divided by its odds. So the sums come out right on average, up to rounding (the sum of the weights is 1 to 2% low,
+     which hardly shows in the answer, because that is divided by it). About 550 of the 131,000 words are enough for a good answer. The heavy ones among them, whose odds are one, are computed from both halves. All others count the same, because weight times size over odds is the same number for each. So
      the upper halves of their values are only added up, as whole numbers. Who takes part is settled by a number that every word has for good, so an answer does not depend on what else is in the pass.
-     Until 24 December these numbers came back every 4,096 words. An outside review built a text whose values repeat in step with them, and the sample gave +0.67 or −0.93 where −0.25 is right. Now every 64 words
-     start at a scrambled place of the table, and such texts have the error of random numbers, 0.03 ([`checks/older.cpp`](checks/older.cpp)). The numbers are still fixed, so a text could be made against them on purpose.
+     Until noon of 24 December these numbers came back every 4,096 words. An outside review of the published engine built a text whose values repeat in step with them, and there the sample answered +0.67 or −0.93 where
+     −0.25 is right. Now every 64 words start at a scrambled place of the table, and seven such texts have the error of numbers drawn at random, about 0.03 ([`checks/older.cpp`](checks/older.cpp)). The numbers are still
+     fixed, so somebody who knows them could make a text against them on purpose.
    - **Inkling: all of it** ([`far.h`](inkling/far.h)). A pass reads the upper halves of all keys and values, and the lower ones of the few places that weigh more than 1/256 of the sum. Until 24 December Qwen had this search
      too. It took 62 to 72 ms of a pass; the sample takes 34 to 38. For a pass of one position it reads 1.1 GB and takes 22 to 30 ms; the memory alone needs 18.
 

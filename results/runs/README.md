@@ -59,5 +59,6 @@ The task `ttl-cache` ended with a time limit of its tests in every run, and coun
 | llama.cpp with Inkling, 5.2 for the story | only read from the screen; the 5.5 for code is in `ternary-tasks.csv` |
 | Qwen 3.8 without AMX, 14.3 and 20.2, and with AVX2, 6.6 and 8.5 | other runs of the same evening are here: 14.7 and 16.9 to 19.2, 6.5 and 7.7 |
 | The upper ends of three ranges: Qwen's reading 145, Inkling's story 29 and code 35 with a short context | only read from the screen. The log of Inkling here has 21.7 and 25.5 |
+| Qwen 3.8 on the M1 Max after 131,072 tokens, 9.0 and 9.4; the faster arithmetic of 24 December, 1.7 and 1.4 times with AVX2 | the output is not here yet |
 | llama.cpp with Qwen2.5-Coder on the M1 Max, 18.7 and 17.9; BitNet's plain computation there, 28.0 | only the totals were kept |
 | Reading the 127,377 tokens, 37 to 55 minutes | only the totals were kept |

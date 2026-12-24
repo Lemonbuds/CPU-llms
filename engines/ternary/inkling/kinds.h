@@ -17,7 +17,7 @@ enum { FOUR = 9 * 64, FIVE = 11 * 64, BYTE = 17 * 64 };
 // byte for band b, and 4 lines with codes of 4 bits, two bands in each, the even one in the lower half of the bytes. Byte 4 r + j: row r, inputs 3 j to 3 j + 2.
 enum { THREE = 3, TRIPLE = 4, QUINT = 5 };
 enum { TRIPLE_LINES = 59, TRIPLE_STEPS = 11 };
-static const signed char TRIPLES[14][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {1, -1, 0}, {1, 0, 1}, {1, 0, -1}, {0, 1, 1}, {0, 1, -1}, {1, 1, 1}, {1, 1, -1}, {1, -1, 1}, {1, -1, -1}};       // the weights of a code, before the sign
+static const signed char TRIPLES[16][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {1, -1, 0}, {1, 0, 1}, {1, 0, -1}, {0, 1, 1}, {0, 1, -1}, {1, 1, 1}, {1, 1, -1}, {1, -1, 1}, {1, -1, -1}, {-1, 0, 0}, {-1, -1, -1}};       // the weights of a code, before the sign. The file has codes up to 13; the last two are other names for 1 and 10 (triple.h)
 static inline int rows_of(int kind) { return kind == THREE ? 80 : kind == TRIPLE ? 128 : 48; }
 static inline int panels_of(int kind, int rows) { return (rows + rows_of(kind) - 1) / rows_of(kind); }
 static inline size_t scales_of(int kind, int in) { return kind == TRIPLE ? 0 : (in / 128 * rows_of(kind) * 2 + 63) / 64 * 64; }       // those in front of a panel

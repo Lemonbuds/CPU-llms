@@ -15,12 +15,36 @@ struct Held {
     void put(int n, float *to, size_t ys) const { for (int i = 0; i < n; i++) memcpy(to + i * ys, y + (size_t)i * panels * 128, (size_t)panels * 512); }
 };
 
+// The tables of x86 hold a sum + 128, because one factor of its products has no sign. So the sum of a row comes out too large by 128 for every plus among the signs of
+// its 43 triples, and too small by 128 for every minus. That is made good without an instruction more: the last step has 8 inputs, two triples and two thirds, so its
+// fourth place is free. There code c of a row stands for signs that are uneven by 2 c + 1, in a table that is the same for all inputs: 4 c + 2, times a sign of 64 instead of 1. Where the
+// signs of a row are more uneven than a code can say, those of triples that are zero change, and triples of one or three equal weights take the other of their two
+// names in TRIPLES. In Qwen 3.8 that is so for 614 of 200 million rows, and it was enough for all of them.
+enum { UNEVEN = 31 };
+static inline void balance(uint8_t *p) {                                          // the 59 lines of 128 inputs, as they are in the file
+    for (int r = 0; r < 16; r++) {
+        uint32_t signs[TRIPLE_STEPS]; for (int v = 0; v < TRIPLE_STEPS; v++) memcpy(&signs[v], p + 256 + 320 * v + 4 * r, 4); uint8_t *const last = p + 256 + 320 * (TRIPLE_STEPS - 1); signs[TRIPLE_STEPS - 1] &= 0xFFFFFF; last[4 * r + 3] = 0;
+        for (int b = 0; b < 8; b++) {
+            int more = 4 * TRIPLE_STEPS - 1; for (uint32_t x : signs) more -= 2 * __builtin_popcount(x & 0x01010101u << b); const int up = b % 2 * 4;      // more: how many plus there are more than minus
+            for (int name = 0; name < 2; name++) for (int i = 0; i < 4 * TRIPLE_STEPS - 1 && abs(more) > UNEVEN; i++) {
+                uint8_t &sign = p[256 + i / 4 * 320 + 4 * r + i % 4], &code = p[256 + i / 4 * 320 + 64 + b / 2 * 64 + 4 * r + i % 4]; const int c = code >> up & 15, other = !name ? (c ? -1 : 0) : c == 1 ? 14 : c == 10 ? 15 : c == 14 ? 1 : c == 15 ? 10 : -1;
+                if (other >= 0 && (sign >> b & 1) == (more < 0)) sign ^= 1 << b, code = (uint8_t)((code & ~(15 << up)) | other << up), more += more < 0 ? 2 : -2;
+            }
+            if (abs(more) > UNEVEN) die("the signs of a row of weights are too uneven"); uint8_t &code = last[64 + b / 2 * 64 + 4 * r + 3]; code = (uint8_t)((code & ~(15 << up)) | abs(more) / 2 << up), last[4 * r + 3] |= (more > 0) << b;      // more plus: something has to be taken off
+        }
+    }
+}
+// Prepares a matrix from the file once after loading: every thread does a part of the blocks of 59 lines.
+template <class F> static void every_block(uint8_t *w, int rows, int in, const F &f) {
+    const size_t blocks = matrix_of(TRIPLE, rows, in) / (TRIPLE_LINES * 64); std::vector<std::thread> th; for (int t = 0; t < T; t++) th.emplace_back([=] { for (size_t g = blocks * t / T; g < blocks * (t + 1) / T; g++) f(w + g * TRIPLE_LINES * 64); }); for (auto &t : th) t.join();
+}
+
 #ifndef __AVX512F__
 #include "narrow.h"
 #else
 static inline int code_at(int row, int triple) { return 4 * row + triple; }        // where in a line the codes of a row are, and its signs
 static inline int sign_at(int row, int triple) { return 4 * row + triple; }
-static void arrange(uint8_t *, int, int) {}                                        // the matrices of the file are as these kernels want them
+static void arrange(uint8_t *w, int rows, int in) { every_block(w, rows, in, balance); }
 
 // Tiles take the weights of four inputs together. Those that come out of a register of codes are not neighbours, so the inputs stand in this order: line 3 v + d
 // has input d of the four triples of step v; the last step has only 8 inputs, for two lines.
@@ -32,7 +56,7 @@ struct Sums {
     struct Plan {                                                                 // which inputs the 32 + 32 sums of a table have, and with which sign
         __m512i pick[2][3]; __mmask32 plus[2][3], minus[2][3]; __mmask16 first[3]; Order order;
         Plan() {
-            for (int h = 0; h < 2; h++) for (int d = 0; d < 3; d++) { alignas(64) uint16_t p[32]; plus[h][d] = minus[h][d] = 0; for (int i = 0; i < 32; i++) { const int j = 2 * h + i / 16, c = i % 16, w = c < 14 ? TRIPLES[c][d] : 0; p[i] = 3 * j + d; if (w > 0) plus[h][d] |= 1u << i; if (w < 0) minus[h][d] |= 1u << i; } pick[h][d] = _mm512_load_si512(p); }
+            for (int h = 0; h < 2; h++) for (int d = 0; d < 3; d++) { alignas(64) uint16_t p[32]; plus[h][d] = minus[h][d] = 0; for (int i = 0; i < 32; i++) { const int j = 2 * h + i / 16, c = i % 16, w = TRIPLES[c][d]; p[i] = 3 * j + d; if (w > 0) plus[h][d] |= 1u << i; if (w < 0) minus[h][d] |= 1u << i; } pick[h][d] = _mm512_load_si512(p); }
             for (int o = 0; o < 3; o++) { first[o] = 0; for (int i = 0; i < 16; i++) if ((o + i) % 3 == 0) first[o] |= 1 << i; }
         }
     };
@@ -56,43 +80,43 @@ struct Sums {
                 for (int h = 0; h < 2; h++) { __m512i u = _mm512_setzero_si512(); for (int d = 0; d < 3; d++) { const __m512i w = _mm512_permutexvar_epi16(plan.pick[h][d], z); u = _mm512_mask_add_epi16(u, plan.plus[h][d], u, w), u = _mm512_mask_sub_epi16(u, plan.minus[h][d], u, w); } half[h] = _mm512_cvtepi16_epi8(u); }
                 _mm512_store_si512(to + 64 * v, _mm512_xor_si512(_mm512_inserti64x4(_mm512_castsi256_si512(half[0]), half[1], 1), _mm512_set1_epi8((char)0x80)));
             }
+            _mm_store_si128((__m128i *)(to + 64 * TRIPLE_STEPS - 16), _mm_setr_epi8(2, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50, 54, 58, 62));      // how uneven the signs are, 2 c + 1 for code c, times 2: with a sign of 64 this gives times 128
         }
     }
 };
 #define LOOK(to, at, p) __asm__("vpermb %2, %1, %0" : "=v"(to) : "v"(at), "m"(*(const __m512i *)(p)))
 // One panel, C positions from `row` on, BANDS bands at a time: adds to y[i][128].
-template <int C, int BANDS> static __attribute__((noinline)) void few_sums(const uint8_t *p, int groups, const Sums &x, int row, float *y, size_t ys) {
-    const __m512i low = _mm512_set1_epi8(15), at = _mm512_set1_epi32(0x30201000), half = _mm512_set1_epi8((char)0x80); const uint8_t *q[C]; const float *s[C]; for (int i = 0; i < C; i++) q[i] = x.tables(row + i), s[i] = x.scales(row + i);
-    const auto sign = [](const __m512i &z, int b) __attribute__((always_inline)) { return _mm512_gf2p8affine_epi64_epi8(z, _mm512_set1_epi64(0x0001010101010101ll << b), 1); };       // bit b: 1 or -1
-    for (int g = 0; g < groups; g++, p += TRIPLE_LINES * 64) {
-        for (int h = 0; h < 8; h += BANDS) {
-            __m512i a[BANDS][C], z[BANDS]; for (int b = 0; b < BANDS; b++) { z[b] = _mm512_setzero_si512(); for (__m512i &v : a[b]) v = _mm512_setzero_si512(); }
-            const uint8_t *w = p + 256;
-            for (int v = 0; v < TRIPLE_STEPS; v++, w += 320) {
-                fetch_part(p, h / BANDS * TRIPLE_STEPS + v, 8 / BANDS * TRIPLE_STEPS); const __m512i signs = _mm512_load_si512(w);
+template <int B> __attribute__((always_inline)) static inline __m512i sign_of(const __m512i &z) { return _mm512_gf2p8affine_epi64_epi8(z, _mm512_set1_epi64(0x0001010101010101ll << B), 1); }      // bit B: 1 or -1
+template <int B> __attribute__((always_inline)) static inline __m512i sign_of_last(const __m512i &z) { return _mm512_mask_gf2p8affine_epi64_epi8(sign_of<B>(z), 0x8888888888888888ull, z, _mm512_set1_epi64(1ll << B), 64); }      // the same, 64 or -64 in the fourth place
+template <int C, int BANDS, int H, int V, int B> __attribute__((always_inline)) static inline void few_steps(const uint8_t *p, int g, Fours &ahead, __m512i signs, const __m512i &low, const __m512i &at, const uint8_t *const (&q)[C], __m512i (*a)[C]) {      // bands [H, H + BANDS) from band H + B of step V on
+    if constexpr (V < TRIPLE_STEPS) {
+        const uint8_t *w = p + 256 + 320 * V; if constexpr (!B) signs = _mm512_load_si512(w); const __m512i line = _mm512_load_si512(w + 64 + (H + B) / 2 * 64), n = _mm512_ternarylogic_epi64((H + B) & 1 ? _mm512_srli_epi32(line, 4) : line, low, at, 0xEA), s = V == TRIPLE_STEPS - 1 ? sign_of_last<H + B>(signs) : sign_of<H + B>(signs);
 #pragma GCC unroll 8
-                for (int b = 0; b < BANDS; b += 2) {
-                    const __m512i n = _mm512_load_si512(w + 64 + (h + b) * 32), i0 = _mm512_ternarylogic_epi64(n, low, at, 0xEA), i1 = _mm512_ternarylogic_epi64(_mm512_srli_epi32(n, 4), low, at, 0xEA), s0 = sign(signs, h + b), s1 = sign(signs, h + b + 1); VDOT(z[b], half, s0); VDOT(z[b + 1], half, s1);
-#pragma GCC unroll 8
-                    for (int i = 0; i < C; i++) { __m512i u; LOOK(u, i0, q[i] + 64 * v); VDOT(a[b][i], u, s0); }
-#pragma GCC unroll 8
-                    for (int i = 0; i < C; i++) { __m512i u; LOOK(u, i1, q[i] + 64 * v); VDOT(a[b + 1][i], u, s1); }
-                }
-            }
-#pragma GCC unroll 8
-            for (int b = 0; b < BANDS; b++) {
-                const __m512 k = half16(p + 32 * (h + b));
-#pragma GCC unroll 8
-                for (int i = 0; i < C; i++) { float *to = y + i * ys + 16 * (h + b); _mm512_storeu_ps(to, _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_sub_epi32(a[b][i], z[b])), _mm512_mul_ps(k, _mm512_set1_ps(s[i][g])), _mm512_loadu_ps(to))); }
-            }
-        }
-        for (const uint8_t *&t : q) t += Sums::SIZE;
+        for (int i = 0; i < C; i++) { __m512i u; LOOK(u, n, q[i] + 64 * V); VDOT(a[B][i], u, s); }
+        if constexpr (!B) ahead.part<H / BANDS * TRIPLE_STEPS + V, 8 / BANDS * TRIPLE_STEPS>(p, g);
+        few_steps<C, BANDS, H, B + 1 < BANDS ? V : V + 1, (B + 1) % BANDS>(p, g, ahead, signs, low, at, q, a);
     }
+}
+template <int C, int BANDS, int H> __attribute__((always_inline)) static inline void few_bands(const uint8_t *p, int g, Fours &ahead, const __m512i &low, const __m512i &at, const uint8_t *const (&q)[C], const float *const (&s)[C], float *y, size_t ys) {
+    if constexpr (H < 8) {
+        __m512i a[BANDS][C]; for (auto &b : a) for (__m512i &v : b) v = _mm512_setzero_si512(); few_steps<C, BANDS, H, 0, 0>(p, g, ahead, _mm512_undefined_epi32(), low, at, q, a);
+#pragma GCC unroll 8
+        for (int b = 0; b < BANDS; b++) {
+            const __m512 k = half16(p + 32 * (H + b));
+#pragma GCC unroll 8
+            for (int i = 0; i < C; i++) { float *to = y + i * ys + 16 * (H + b); _mm512_storeu_ps(to, _mm512_fmadd_ps(_mm512_cvtepi32_ps(a[b][i]), _mm512_mul_ps(k, _mm512_set1_ps(s[i][g])), _mm512_loadu_ps(to))); }
+        }
+        few_bands<C, BANDS, H + BANDS>(p, g, ahead, low, at, q, s, y, ys);
+    }
+}
+template <int C, int BANDS> static __attribute__((noinline)) void few_sums(const uint8_t *p, int groups, const Sums &x, int row, float *y, size_t ys) {
+    const __m512i low = _mm512_set1_epi8(15), at = _mm512_set1_epi32(0x30201000); const uint8_t *q[C]; const float *s[C]; for (int i = 0; i < C; i++) q[i] = x.tables(row + i), s[i] = x.scales(row + i); Fours ahead(p);
+    for (int g = 0; g < groups; g++, p += TRIPLE_LINES * 64) { few_bands<C, BANDS, 0>(p, g, ahead, low, at, q, s, y, ys); for (const uint8_t *&t : q) t += Sums::SIZE; }
 }
 // The weights that codes stand for: a register of codes, four triples of 16 rows, gives three lines [16 rows][4] for tiles. All constants stay in registers: with
 // so many stores every load counts.
 struct Digits {
-    struct Tables { alignas(64) int8_t t[3][64]; Tables() { for (int d = 0; d < 3; d++) for (int c = 0; c < 64; c++) t[d][c] = c % 16 < 14 ? (c & 16 ? -1 : 1) * TRIPLES[c % 16][d] : 0; } };      // digit d of a code with its sign in bit 4
+    struct Tables { alignas(64) int8_t t[3][64]; Tables() { for (int d = 0; d < 3; d++) for (int c = 0; c < 64; c++) t[d][c] = (c & 16 ? -1 : 1) * TRIPLES[c % 16][d]; } };      // digit d of a code with its sign in bit 4
     static __m512i table(int d) { static const Tables all; return _mm512_load_si512(all.t[d]); }
     static __m512i sign(int b) { return _mm512_set1_epi64((1ll << b) << 24); }
     __m512i low = _mm512_set1_epi8(15), first = table(0), second = table(1), third = table(2), bit[8] = {sign(0), sign(1), sign(2), sign(3), sign(4), sign(5), sign(6), sign(7)}; __mmask64 last = 0x8888888888888888ull;
@@ -107,11 +131,11 @@ struct Digits {
 // outputs) is multiplied, the weights of the next half are opened and the sums of the half before are added to y, a little of each in turn.
 enum { TILED = SOFT_TILES ? 1 << 30 : 6 };
 struct Tiled {
-    enum { LINE = TRIPLE_LINES * 64 }; Digits digits; const int8_t *x; const float *scale; const int groups, n; float *y; const size_t ys; int8_t (*w)[128][64]; int32_t (*sum)[4][16][16]; __m512i signs;      // w: the weights of two halves [4 bands][32 lines]; sum: their products with the inputs
-    template <int H, int FROM, int TO> __attribute__((always_inline)) void open(const uint8_t *p) {                      // registers [FROM, TO) of the 44 of half H
+    enum { LINE = TRIPLE_LINES * 64 }; Digits digits; const int8_t *x; const float *scale; const int groups, n; float *y; const size_t ys; int8_t (*w)[128][64]; int32_t (*sum)[4][16][16]; Fours ahead; __m512i signs;      // w: the weights of two halves [4 bands][32 lines]; sum: their products with the inputs
+    template <int H, int FROM, int TO> __attribute__((always_inline)) void open(const uint8_t *p, int g) {               // registers [FROM, TO) of the 44 of half H of group g
         if constexpr (FROM < TO) {
-            enum { V = FROM / 4, I = FROM % 4 }; if (!I) signs = _mm512_load_si512(p + 256 + V * 320), fetch_part(p, H * TRIPLE_STEPS + V, 2 * TRIPLE_STEPS); __m512i a[3]; digits.open(p, V, 4 * H + I, signs, a);
-            int8_t (*to)[64] = &w[H][32 * I + 3 * V]; _mm512_store_si512(to[0], a[0]), _mm512_store_si512(to[1], a[1]); if (V < TRIPLE_STEPS - 1) _mm512_store_si512(to[2], a[2]); open<H, FROM + 1, TO>(p);
+            enum { V = FROM / 4, I = FROM % 4 }; if constexpr (!I) signs = _mm512_load_si512(p + 256 + V * 320); ahead.part<44 * H + FROM, 88>(p, g); __m512i a[3]; digits.open(p, V, 4 * H + I, signs, a);
+            int8_t (*to)[64] = &w[H][32 * I + 3 * V]; _mm512_store_si512(to[0], a[0]), _mm512_store_si512(to[1], a[1]); if (V < TRIPLE_STEPS - 1) _mm512_store_si512(to[2], a[2]); open<H, FROM + 1, TO>(p, g);
         }
     }
     template <int H> __attribute__((always_inline)) void add(const __m512 (&k)[4], int g, int from, int to) {          // rows [from, to) of the sums of half H of group g, k: the scales of its outputs
@@ -122,7 +146,7 @@ struct Tiled {
     template <int C, int A, int W> __attribute__((always_inline)) void times(const void *at) { BAR; tile_load<W>(at, 64); tile_signed<C, A, W>(); BAR; }
     template <int H> __attribute__((always_inline)) void half(const uint8_t *p, int g) {                                  // half H of group g, whose weights are at p
         const uint8_t *next = H ? p + LINE : p; const int8_t (*u)[64] = w[H]; int32_t (*s)[16][16] = sum[H]; const bool more = !H || g + 1 < groups; const int e = H ? g : g - 1, rows = H || g ? n : 0; __m512 k[4]; if (rows) scales<1 - H>(H ? p : p - LINE, k);
-#define OPEN(from, to) if (more) open<1 - H, from, to>(next)
+#define OPEN(from, to) if (more) open<1 - H, from, to>(next, g + H)
 #define ADD(quarter) add<1 - H>(k, e, rows * quarter / 4, rows * (quarter + 1) / 4)
 #define STORE(t) BAR; _tile_stored(t, s[t], 64); BAR
         BAR; if (!H) { tile_load<4>(x + g * 2048, 64); tile_load<5>(x + g * 2048 + 1024, 64); } tile_zero<0>(); tile_zero<1>();
@@ -134,12 +158,12 @@ struct Tiled {
     }
 };
 static __attribute__((noinline)) void tile_sums(const uint8_t *p, int groups, const Sums &x, int n, float *y, size_t ys) {
-    static thread_local uint8_t *room = (uint8_t *)big(3 * 8192); Tiled t{{}, x.tile(0), x.scales(0), groups, n, y, ys, (int8_t (*)[128][64])room, (int32_t (*)[4][16][16])(room + 2 * 8192)}; t.open<0, 0, 44>(p);
+    static thread_local uint8_t *room = (uint8_t *)big(3 * 8192); Tiled t{{}, x.tile(0), x.scales(0), groups, n, y, ys, (int8_t (*)[128][64])room, (int32_t (*)[4][16][16])(room + 2 * 8192), Fours(p)}; t.open<0, 0, 44>(p, 0);
     for (int g = 0; g < groups; g++, p += Tiled::LINE) t.half<0>(p, g), t.half<1>(p, g); __m512 k[4]; t.scales<1>(p - Tiled::LINE, k), t.add<1>(k, groups - 1, 0, n);
 }
 // y[i][...] = panels [from, to) of a matrix times rows [0, n) of x. A row of y does not depend on how many there are, nor on the way.
 static void triples(const uint8_t *p, int from, int to, const Sums &x, int n, float *y, size_t ys) {
-    typedef void (*Few)(const uint8_t *, int, const Sums &, int, float *, size_t); static const Few few[8] = {few_sums<1, 8>, few_sums<2, 8>, few_sums<3, 8>, few_sums<4, 4>, few_sums<5, 4>, few_sums<6, 4>, few_sums<7, 4>, few_sums<8, 4>};
+    typedef void (*Few)(const uint8_t *, int, const Sums &, int, float *, size_t); static const Few few[8] = {few_sums<1, 8>, few_sums<2, 8>, few_sums<3, 8>, few_sums<4, 4>, few_sums<5, 4>, few_sums<6, 4>, few_sums<7, 2>, few_sums<8, 2>};
     const size_t step = panel_of(TRIPLE, x.in); alignas(64) float sum[Sums::ROWS][128];      // here first: the rows of y lie so far apart that they would push each other out of L1
     for (int q = from; q < to; q++) for (int r = 0; r < n; r += Sums::ROWS) {
         const int c = std::min((int)Sums::ROWS, n - r); memset(sum, 0, (size_t)c * sizeof *sum);

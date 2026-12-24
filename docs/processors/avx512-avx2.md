@@ -22,6 +22,9 @@ With AVX2, 4-bit weights compute faster than 3-bit ones, although there are more
 | AVX-512, after 131,658 tokens, busy hour | 6 to 7 | 9 to 11 | |
 | AVX2, the same | 3.6 | 5.2 | |
 
+Since then the arithmetic has become faster, with the same results to the last bit. In turns with the version before, in a busy hour: with AVX2 story 7.6 instead of 4.5 tokens/s and code 7.9 instead of 5.8, so 1.7 and 1.4 times as fast; with AVX-512 passes of 6 and 8 words
+1.12 and 1.17 times, short ones about the same. The table is from before.
+
 | Glimmer, 3-bit set, first four of 52 layers, ms a pass | 5 positions | 9 | 16 | 96 (reading, three layers) |
 |---|---:|---:|---:|---:|
 | AMX, for comparison | 10.9 | 11.1 | 11.3 | 43 |

@@ -32,9 +32,9 @@ static void invent(const std::string &d) {
     matrix(f, r, WORDS, D); } numbers("output_norm.weight", D, near(.5f, 1.5f)); for (int n : {D, INNER, FF}) numbers("signs." + std::to_string(n), n, [&] { return r.next() >> 63 ? 1.f : -1.f; });
     std::vector<uint8_t> words((size_t)32000 * (D / 128) * 28); for (size_t i = 0; i < words.size(); i += 28) { for (int j = 0; j < 26; j++) words[i + j] = r.next() >> 56; words[i + 26] = 0, words[i + 27] = 0x20; } File(d + "words.bin").put(words.data(), words.size());
 }
+static std::string d; static void clean() { for (const char *s : {"small.txt", "small.bin", "weights.bin", "words.bin"}) unlink((d + s).c_str()); rmdir(d.c_str()); }
 int main() {
-    const char *tmp = getenv("TMPDIR"); std::string d = std::string(tmp ? tmp : "/tmp") + "/bonsai-machine-XXXXXX"; if (!mkdtemp(&d[0])) die("no temporary directory"); d += "/"; invent(d); Bonsai *m = bonsai_open(d.c_str(), 4096);
-    for (const char *s : {"small.txt", "small.bin", "weights.bin", "words.bin"}) unlink((d + s).c_str()); rmdir(d.c_str());
+    const char *tmp = getenv("TMPDIR"); d = std::string(tmp ? tmp : "/tmp") + "/bonsai-machine-XXXXXX"; if (!mkdtemp(&d[0])) die("no temporary directory"); d += "/"; atexit(clean); invent(d); Bonsai *m = bonsai_open(d.c_str(), 4096); clean();
     unsigned s = 7; uint64_t sum = 0xCBF29CE484222325ull; std::vector<float> y(WORDS); std::vector<int> x; double spent[48];
     const auto pass = [&](int n) {                                                // the ms that this would take with all layers
         x.resize(n); for (int &w : x) s = s * 1664525 + 1013904223, w = (s >> 8) % 32000; const double t0 = now(); bonsai_step(m, x.data(), n, 1, y.data(), 0); const double all = now() - t0; bonsai_spent(m, spent, 1);

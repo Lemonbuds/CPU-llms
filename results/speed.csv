@@ -13,10 +13,10 @@ Lemon Drop 30B 3-bit,"Xeon with AMX, 4 virtual cores, 16 GB",127377,"writing Eng
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",131658,"writing, 14 tasks",13.4,13.4,,,,prompts included
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",131658,writing a story,9,11,,,,
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",131658,writing code,13,23,,,,
-"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AMX not used (AVX-512)",short,writing a story,14.3,14.3,,,,"a simulated smaller processor, in turns in a quiet hour"
-"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AMX not used (AVX-512)",short,writing code,20.2,20.2,,,,the same
-"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AVX2 only",short,writing a story,6.6,6.6,,,,the same
-"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AVX2 only",short,writing code,8.5,8.5,,,,the same
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AMX not used (AVX-512)",short,writing a story,14.3,14.3,,,,"a simulated smaller processor, in turns in a quiet hour"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AMX not used (AVX-512)",short,writing code,20.2,20.2,,,,"a simulated smaller processor, in turns in a quiet hour"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,writing a story,6.6,6.6,,,,"a simulated smaller processor, in turns in a quiet hour"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,writing code,8.5,8.5,,,,"a simulated smaller processor, in turns in a quiet hour"
 "Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,writing a story,20,29,5.2,5.2,"llama.cpp, the ordinary file, because it cannot read the ternary one",by day
 "Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,writing code,25,35,5.5,5.5,"llama.cpp, the ordinary file, because it cannot read the ternary one",by day
 "Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,reading a text,120,120,20,20,"llama.cpp, the ordinary file, because it cannot read the ternary one",by day
@@ -26,6 +26,10 @@ Lemon Drop 30B 3-bit,"Xeon with AMX, 4 virtual cores, 16 GB",127377,"writing Eng
 BitNet b1.58 2B 4T,"Xeon with AMX, 4 virtual cores, 16 GB",short,writing,107.5,107.5,27.5,27.5,"the plain computation in the same program, not llama.cpp","greedy, 48 tokens a reply, median of 20 runs, the same words in all"
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,short,writing a story,19.8,19.8,,,,"8 threads, other programs were running"
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,short,writing code,22.6,22.6,,,,"8 threads, other programs were running"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,131072,writing a story,9.0,9.0,,,,"8 threads, other programs were running"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,131072,writing code,9.4,9.4,,,,"8 threads, other programs were running"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,"writing a story, faster arithmetic",7.6,7.6,4.5,4.5,this engine before the change,in turns in a busy hour
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,"writing code, faster arithmetic",7.9,7.9,5.8,5.8,this engine before the change,in turns in a busy hour
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,short,reading a text,63,63,,,,"8 threads, other programs were running"
 "Muse Glimmer 1.5 30B, Meta's INT4",Apple M1 Max,short,"writing code, 2 replies",13.8,14.3,,,,"32 GB, 8 threads, memory to spare; prompts included"
 "Muse Glimmer 1.5 30B, Meta's INT4",Apple M1 Max,short,"writing English prose, sampled, 2 replies",5.9,8.1,,,,"32 GB, 8 threads, memory to spare; prompts included"

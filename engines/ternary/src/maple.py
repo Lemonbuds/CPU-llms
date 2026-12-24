@@ -12,7 +12,7 @@ class Maple:
         self.lib = L = ctypes.CDLL(os.path.join(directory, "maple.so")); L.maple_open.restype = P; L.maple_open.argtypes = [ctypes.c_char_p, I]
         L.maple_step.argtypes = [P, P, I, I, P]; L.maple_cut.argtypes = [P, I]; L.maple_pos.argtypes = [P]; L.maple_spent.argtypes = [P, P, I]
         L.maple_write.argtypes = [P, P, I, I, F, F, I, ctypes.c_uint64, P, I, P, P]; self.m = L.maple_open(directory.encode(), context); self.context = context
-        if tokenizer: from tokenizers import Tokenizer; self.words = Tokenizer.from_file(tokenizer).compile(); self.end = [self.words.token_to_id("<|im_end|>"), self.words.token_to_id("<|endoftext|>")]
+        if tokenizer: from tokenizers import Tokenizer; t = Tokenizer.from_file(tokenizer); self.words = t.compile() if hasattr(t, "compile") else t; self.end = [self.words.token_to_id("<|im_end|>"), self.words.token_to_id("<|endoftext|>")]
 
     pos = property(lambda s: s.lib.maple_pos(s.m))
     def cut(self, pos=0): self.lib.maple_cut(self.m, pos)
