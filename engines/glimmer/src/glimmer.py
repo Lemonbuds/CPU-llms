@@ -276,6 +276,52 @@ class Pick:
             path.append(i)
 
 
+class Tilted(Pick):
+    """An option that is NOT the target's own sampling: it trades a small, measured change of the distribution for tokens.
+
+    After a pass the target's probabilities p are known at every node of the draft tree. So the best trade is known too, when a round is worth its tokens and
+    a nat of Kullback-Leibler divergence from exact sampling costs 1 / price tokens: whole outcomes of a round are drawn with probabilities in proportion to
+    p * exp(price * tokens). Node by node that is q(w) = p(w) exp(price * gain(w)) / exp(price * value), where gain(w) is 1 + the value of the node for w, or 0
+    without such a node and for a word that ends the reply, because no token follows it, and the value of a node is log(sum of p(w) exp(price * gain(w))) / price, from the leaves to the root. No token gives up more than
+    `price` nats for every token that it brings. At temperature 0 the greatest takes the place of the sum: a word may be less likely than the best one by up to
+    price * gain nats.
+
+    The draw has these probabilities only if the tree does not depend on its random numbers. So the drafts are not made for them here (foresee), unlike those of
+    Pick, which costs a part of the gain.
+
+    price 0: exact. spent: the divergence so far (at temperature 0 the log probability given up), in nats, for `total` tokens."""
+    def __init__(self, temperature=0.0, top_p=0.95, seed=0, price=0.2):
+        super().__init__(temperature, top_p, seed); self.price, self.spent, self.total = price, 0.0, 0
+
+    def foresee(self, position, words, logs): return list(logs) if self.price else super().foresee(position, words, logs)
+
+    def follow(self, tok, par, ids, z, position, most, stop):
+        n = len(tok); depth, child, value, draws = [0] * n, [{} for _ in tok], [0.0] * n, [None] * n
+        for i in range(1, n): depth[i] = depth[par[i]] + 1; child[par[i]][tok[i]] = i
+
+        def look(i):
+            """The words of a node with their log probabilities, exact and changed; sets the node's value."""
+            if self.t > 0: words, p = distribution(ids[i], z[i], self.t, self.p); exact = np.log(p)
+            else: words, exact = np.asarray(ids[i]), np.asarray(z[i], np.float64) - float(np.max(z[i]))
+            changed = exact
+            if child[i] and self.price and depth[i] + 1 < most:
+                changed = exact + self.price * np.array([1 + value[child[i][w]] if w in child[i] and w not in stop else 0 for w in words.tolist()]); all_ = changed.max()
+                if self.t > 0: all_ += math.log(np.exp(changed - all_).sum())
+                value[i] = all_ / self.price; changed = changed - all_
+            return words, exact, changed
+
+        for i in range(n - 1, -1, -1):                                            # children stand after their parents
+            if child[i] and not (i and tok[i] in stop): draws[i] = look(i)
+        path, new = [0], []
+        while True:
+            words, exact, changed = draws[path[-1]] or look(path[-1])
+            if self.t > 0: k = int(np.argmax(changed + gumbel(self.seed, position + len(new), words))); self.spent += float((np.exp(changed) * (changed - exact)).sum())
+            else: k = int(np.lexsort((words, -changed))[0]); self.spent -= float(exact[k])
+            t = int(words[k]); new.append(t); self.total += 1; i = child[path[-1]].get(t)
+            if i is None or t in stop or len(new) >= most: return path, new
+            path.append(i)
+
+
 STOP = (200001, 200008)                         # end of text, end of turn
 
 
@@ -333,7 +379,7 @@ class Reach:
 
 def generate(g, prompt, count, width=15, pick=Pick(), stop=STOP, on_round=None, copies=True, on_tokens=None):
     """Tokens after `prompt`. width: nodes of the draft tree per pass, 0 for plain decoding. copies: drafts also from the part of the text that the drafter
-    does not see. The output is that of plain decoding: a draft is only kept where the target picks the same token.
+    does not see. The output is that of plain decoding: a draft is only kept where the target picks the same token (with Tilted it is another one).
     on_tokens(new tokens) is called when there are some."""
     ids, z = g.prompt(list(prompt), width > 0); start = len(prompt); out = [pick(ids[0], z[0], start)]; echo = Echo(list(prompt) + out) if width and copies else None; cost = 0.0
     if on_tokens: on_tokens(out[:])

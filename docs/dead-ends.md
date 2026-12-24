@@ -17,7 +17,6 @@ Kept so that nobody has to try it again unchanged. Numbers are for Glimmer on th
 | **More tokens a pass** | |
 | Trees of 31 or 63 guesses | 9 and 15% more tokens, but passes 1.2 to 1.6 times as long |
 | Other published drafters, mixtures of them, other acceptance rules | At most 2% |
-| A draw that prefers guessed words, at a measured price in exactness | Its accounting was wrong together with guesses that know the random numbers (found by an outside review). Done right it is about 2% faster than the exact draw |
 | A small language model as a second opinion | Guesses better only where a tree rarely gets to |
 | Training the drafter for English | 2% on unseen prose. Given up: this project does not train, and no engine or weight set here uses that drafter |
 | Learned guesses for BitNet on an M3 | Fewer passes, but slower than no guesses |

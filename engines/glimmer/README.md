@@ -176,6 +176,23 @@ exact tasks. The whole model has not been timed with it yet: the sampled run in 
 speculation ([Yau et al.](https://arxiv.org/abs/2612.25280), 1.09 times the speed of a draft tree of the same size on this model and an H100) and as DICE
 ([Zeng and Zanette](https://arxiv.org/abs/2611.27891), whose rule for the weights is the one used here).
 
+**An option: a draw with a price** (`Tilted` in `src/glimmer.py`, `--price` in `src/chat.py`, off unless asked for). It is not exact sampling, but the change is bounded and
+measured. After a pass the model's own probabilities are known at every node of the draft tree. So the best trade between tokens and exactness is known too: whole outcomes of a
+round are drawn with probabilities in proportion to p * exp(price * tokens). No other way of drawing gives more tokens for the same Kullback-Leibler divergence from exact
+sampling with the same tree, and the sampler adds up the divergence that it spends. This holds only if the tree does not depend on the random numbers of the draw. So this option
+does without drafts that are made for known numbers, and has to win back the 4.6% that they give the exact draw. Seven recorded tasks of 400 tokens each, temperature 1, with the
+3-bit weights of [rounding](rounding/README.md), computed from the model's scores and not timed:
+
+| Price, nats a token | 0 | 0.1 | 0.15 | 0.2 | 0.3 | 0.5 |
+|---|---:|---:|---:|---:|---:|---:|
+| Tokens a round, English prose, over exact draws with the same trees | 3.30 | +3.5% | +5.0% | +6.5% | +9.2% | +13.9% |
+| About as much over the exact draw that the engine uses otherwise | −4% | −1% | 0% | +2% | +4% | +9% |
+| Divergence, nats a token | 0 | 0.0016 | 0.0035 | 0.0059 | 0.0119 | 0.0276 |
+
+The second row puts two simulations on different replies together, so it is rough. A price below 0.2 is not worth it. For comparison: on replies of this kind Meta's INT4 weights
+are 0.0405 nats a token away from the BF16 original. Until 24 December the trees did know the random numbers, so the draw had other probabilities than these and reported
+a wrong divergence, as an outside review found; and a word that ends the reply got a bonus that it does not earn. Both are repaired and tested (`bench/test_drafts.py`).
+
 **The drafter's words in two steps.** Its words get their scores from the model's output matrix, 202,048 rows or 0.69 GB, which took 12.6 of the 33 ms of a draft.
 Now a small matrix looks first (`src/words.h`): all words, but only in the 832 directions that carry 95% of the energy of their scores on the drafter's states,
 with 8 or 4 bits a number, 98 MB. The sets of 128 words that hold one of its best words get their exact scores, 6% of the matrix, and the two steps
@@ -262,6 +279,7 @@ smaller. The 16-bit cache uses it too, for the global layers once the context is
 | Sines, cosines, powers and logarithms of `src/same.h` against glibc (`bench/test_same.cpp`) | 52 million values, 0 differ |
 | Trees and copies against a plain search through all paths and places (`bench/test_drafts.py`) | 420 of 420 cases equal |
 | Draws of the sampler against their probabilities, and against the draw one place before and with the next seed (`bench/test_drafts.py`) | 12 distributions, 240,000 places, 36 tests: chance explains all differences |
+| The draw with a price against its definition: all outcomes of small trees listed, trees made as in a reply, a word that ends it, and the price 0 against the exact sampler (`bench/test_drafts.py`) | 40 trees with 4,000 rounds and 6 cases with 20,000: chance explains all differences; the divergence it reports is right; with the price 0 the same tokens |
 | The drafter's small output matrix against plain loops (`src/test_words.cpp`) | 5,120 scores and 13,312 states, 0 wrong |
 | The words that it finds, on 40 recorded rounds: their scores against those from the whole matrix | the same bits |
 | The drafter's words, pair scores and the children of a node, before and after this change, small model, 6 drafts | the same words and bits of their own scores; 9,752 differences of pair scores equal to 6e-7 |
@@ -304,7 +322,6 @@ accepted tokens per pass.
 | Skipping activations that are zero | Fewer than 1% of the inputs are zero in all 16 positions of a pass |
 | A certified output head that reads fewer bits | Exact on 960 decisions, but no faster at 16 positions |
 | A smaller drafter | Without its weakest 25% of hidden units it loses 3.1% of the tokens per pass, more than the time it saves |
-| A draw that prefers words of the draft tree, at a price in Kullback-Leibler divergence (`--price`, until 24 December) | Taken out. The tree is built with the random numbers of the draw, so the draw did not follow the changed probabilities and the divergence that it reported was wrong: by a factor of 0.5 to far more than 2 in cases with two words, found by an outside review. With a tree that does not know the numbers it is right, but then gains only about 2% over the exact draw at 0.0059 nats a token |
 | Dropping draft tokens that have already failed in the middle of a pass | At most 2% (simulated on recorded rounds): sampled prose has only 8.2 of them a round |
 | The guesses of the round before as further branches | The drafter already has them |
 | An output matrix that first looks in 832 directions | Misses the best word in 4 to 9% of the places |
