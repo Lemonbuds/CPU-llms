@@ -17,7 +17,7 @@ tags:
 # Lemon Drop 30B 3-bit
 
 **This is a 3-bit rounding of [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) by Meta, for fast text generation on processors without a graphics card.** It is not a new model and was not trained further. Meta has neither made nor approved it. It has a name of its own because
-its weights have other values than any version that Meta published, and a format that only the [CPU-LLMs engine](https://github.com/Nehemiaga/CPU-llms/tree/main/engines/glimmer) reads: **it does not work with llama.cpp or transformers.**
+its weights have other values than any version that Meta published, and a format that only the [CPU-LLMs engine](https://github.com/Lemonbuds/CPU-llms/tree/main/engines/glimmer) reads: **it does not work with llama.cpp or transformers.**
 
 | | |
 |---|---|
@@ -32,7 +32,7 @@ its weights have other values than any version that Meta published, and a format
 Linux on an x86 processor. A Xeon with AMX (Sapphire Rapids or later) is what it was made for; with AVX-512 or AVX2 it runs, but slower. With 24 GB of memory or more, or on a Mac, Meta's 4-bit weights are the better choice: the engine's `setup.py` fetches them.
 
 ```sh
-git clone https://github.com/Nehemiaga/CPU-llms && cd CPU-llms/engines/glimmer/src
+git clone https://github.com/Lemonbuds/CPU-llms && cd CPU-llms/engines/glimmer/src
 g++ -O3 -march=native -std=c++17 -shared -fPIC engine.cpp -o libglimmer.so -lpthread     # g++ 13 or later
 pip install numpy tokenizers huggingface_hub
 hf download REPOSITORY --local-dir ~/lemon-drop                                          # 14.5 GB
@@ -54,12 +54,12 @@ Close other programs first. If the memory has no room for the context that you a
 | IFBench, balanced sample of 131, reasoning high | 74.2% (66 to 82) | |
 
 Brackets: 95% ranges of samples. The two columns come from different harnesses. After a document of 127,377 tokens that the set had read by itself, it answered 26 of 26 questions about it, and 7 of 8 coding tasks passed all their hidden tests.
-[All results and their conditions](https://github.com/Nehemiaga/CPU-llms/blob/main/docs/results.md).
+[All results and their conditions](https://github.com/Lemonbuds/CPU-llms/blob/main/docs/results.md).
 
 ## How it was made
 
 Every matrix of the 52 layers was fitted by ridge regression to what the BF16 original computes, then rounded with error feedback, with 137,000 tokens of public texts and of the model's own replies. About half of the weights have 3 bits, as an index for two
-weights into a book of 64 pairs, the rest 4. The output matrix has 4 bits, the embeddings 8, Meta's drafter 3. No gradient step was taken anywhere. [Method, code and what failed](https://github.com/Nehemiaga/CPU-llms/tree/main/engines/glimmer/rounding).
+weights into a book of 64 pairs, the rest 4. The output matrix has 4 bits, the embeddings 8, Meta's drafter 3. No gradient step was taken anywhere. [Method, code and what failed](https://github.com/Lemonbuds/CPU-llms/tree/main/engines/glimmer/rounding).
 
 ## Limits
 
