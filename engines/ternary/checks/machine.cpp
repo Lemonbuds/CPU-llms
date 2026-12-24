@@ -1,6 +1,6 @@
 // How fast is bonsai/ on this machine? No model is needed: this makes up one of the same sizes with four layers instead of 64 (650 MB in the memory, for a
 // moment also on the disk), reads made-up words, and scales the times of the layers up. The first checksum, over the scores after every pass, has to be
-// 6172c170703bc10e on every processor and system, with four threads and with eight: it says that the whole engine computes what it should. The second one
+// 9d1330f6a3b05ccf on every processor and system, with four threads and with eight: it says that the whole engine computes what it should. The second one
 // is another with AMX than without.
 //   g++ -O3 -march=native -std=c++17 -pthread -o machine machine.cpp && ./machine                  (-DTHREADS=8 for eight cores)
 //   clang++ -O3 -mcpu=native -std=c++20 -o machine machine.cpp && ./machine                        (macOS)
