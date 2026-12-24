@@ -254,6 +254,7 @@ By hand, and for Inkling:
 mkdir DIR && cd bonsai                                                            # or inkling, with T-Inkling2-Mini.gguf
 g++ -O3 -march=native -std=c++17 -pthread -fopenmp -shared -fPIC -o convert.so convert.cpp
 g++ -O3 -march=native -std=c++17 -pthread -shared -fPIC -o DIR/bonsai.so bonsai.cpp
+g++ -O3 -march=native -std=c++17 -fopenmp -shared -fPIC -o plain.so plain.cpp         # Inkling only
 python -I convert.py Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf DIR                   # two minutes
 python -I convert_next.py Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf DIR frequent.txt # its head; for Inkling: convert_draft.py DRAFTER/model.safetensors DIR frequent.txt
 cd .. && python checks/same.py bonsai DIR DIR/bonsai.so tokenizer.json            # speed, and the same text with and without guesses

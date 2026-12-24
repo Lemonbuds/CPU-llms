@@ -1,0 +1,28 @@
+model,processor,context_tokens,task,tokens_per_second_low,tokens_per_second_high,without_our_changes_low,without_our_changes_high,without_our_changes_is,conditions
+"Muse Glimmer 1.5 30B, Meta's INT4","Xeon with AMX, 4 virtual cores, 16 GB",short,"writing, 40 varied tasks",13.2,13.2,0.08,0.08,"llama.cpp, official file, does not fit the memory","greedy; 19,859 tokens in 1,503 s, prompts included"
+"Muse Glimmer 1.5 30B, Meta's INT4","Xeon with AMX, 4 virtual cores, 16 GB",short,"writing, 40 varied tasks",13.2,13.2,1.57,1.57,"llama.cpp, a file of 12.9 GB",the same run beside another file
+"Muse Glimmer 1.5 30B, Meta's INT4","Xeon with AMX, 4 virtual cores, 16 GB",short,"writing, 40 varied tasks, sampled",10.7,10.7,,,,"temperature 1, top-k 64, top-p 0.95"
+"Muse Glimmer 1.5 30B, Meta's INT4","Xeon with AMX, 4 virtual cores, 16 GB",127377,"writing, 40 varied tasks",10.2,10.2,,,,"greedy; 18,225 tokens in 1,791 s; 8 replies cut at 768 tokens"
+Lemon Drop 30B 3-bit,"Xeon with AMX, 4 virtual cores, 16 GB",short,"writing code, first 20 of HumanEval",18.3,18.3,,,,prompts included
+Lemon Drop 30B 3-bit,"Xeon with AMX, 4 virtual cores, 16 GB",127377,"writing, 40 varied tasks",12.0,12.0,10.2,10.2,Meta's INT4 in the same engine,"greedy; 18,542 tokens in 1,540 s; the document was read with INT4 weights; 8 replies cut at 768 tokens"
+Lemon Drop 30B 3-bit,"Xeon with AMX, 4 virtual cores, 16 GB",127377,writing code,21.0,21.0,19.8,19.8,Meta's INT4 in the same engine,part of the 40 tasks
+Lemon Drop 30B 3-bit,"Xeon with AMX, 4 virtual cores, 16 GB",127377,"writing English prose, sampled",8.8,8.8,,,,"six texts, 4,254 tokens in 482 s"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",short,writing a story,14,16,2.3,2.3,llama.cpp,"sampled as the makers advise, quiet night hour"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",short,writing code,20,26,2.3,2.3,llama.cpp,the same
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",short,reading a text,115,145,4,4,llama.cpp,the same
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",131658,"writing, 14 tasks",13.4,13.4,,,,prompts included
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",131658,writing a story,9,11,,,,
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",131658,writing code,13,23,,,,
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AMX not used (AVX-512)",short,writing a story,14.3,14.3,,,,"a simulated smaller processor, in turns in a quiet hour"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AMX not used (AVX-512)",short,writing code,20.2,20.2,,,,the same
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AVX2 only",short,writing a story,6.6,6.6,,,,the same
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","the same, AVX2 only",short,writing code,8.5,8.5,,,,the same
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,writing a story,20,29,5.2,5.2,"llama.cpp, the ordinary file, because it cannot read the ternary one",by day
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,writing code,27,35,5.5,5.5,"llama.cpp, the ordinary file, because it cannot read the ternary one",by day
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,reading a text,120,120,20,20,"llama.cpp, the ordinary file, because it cannot read the ternary one",by day
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",131977,"writing, all tasks",20.2,20.2,,,,
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",131977,writing English prose,15,17,,,,
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",131977,writing code,25,39,,,,
+BitNet b1.58 2B 4T,"Xeon with AMX, 4 virtual cores, 16 GB",short,writing,107.5,107.5,27.5,27.5,"the plain computation in the same program, not llama.cpp","greedy, 48 tokens a reply, median of 20 runs, the same words in all"
+BitNet b1.58 2B 4T,Apple M1 Max,short,"writing code, first 20 of HumanEval",45.6,45.6,28.0,28.0,the plain computation in the same program,prompts included; other programs were running
+"Qwen2.5-Coder 3B Instruct, 4 bits",Apple M1 Max,short,"writing code, first 20 of HumanEval",20.6,20.6,18.7,18.7,llama.cpp,prompts included; the same texts; second round 19.1 against 17.9; other programs were running
