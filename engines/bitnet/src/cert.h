@@ -1,4 +1,4 @@
-/* Certified vocabulary head: the exact argmax from about half a bit per weight. README.md has the outline of the proof.
+/* Vocabulary head with a probabilistic bound: the argmax from about half a bit per weight, wrong with a very small chance. README.md has the outline of the proof.
  *
  * Every row e_j and the query h go through one linear change of coordinates that leaves <e_j - mean, h> unchanged:
  *   query  q = P' F Gi h        row  X_j = P' F Gi^-T (e_j - mean)

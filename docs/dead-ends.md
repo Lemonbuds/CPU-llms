@@ -8,7 +8,7 @@ Kept so that nobody has to try it again unchanged. Numbers are for Glimmer on th
 | Leaving out a layer's feed-forward part | The cheapest one costs 9 times the quality that rounding pays for the same time |
 | Leaving out hidden units, chosen afresh in every pass by an oracle | 1.8 times the price of rounding at 10%, much worse beyond; prose suffers most |
 | Using the draft of the round before again | Half as many right words as a fresh one |
-| A certified output matrix with 16 positions in a pass | Exact, but no faster: the rows need the union of their candidates. It pays with one position, as in BitNet |
+| The probabilistic search of the output matrix (BitNet's) with 16 positions in a pass | The same words, but no faster: the rows need the union of their candidates. It pays with one position, as in BitNet |
 | **Fewer bytes** | |
 | Codes a little smaller than 4 bits, entropy coding | Unpacking costs more than the reading it saves |
 | 3 bits for the whole output matrix | KL × 1000 rises by 12; 4 bits cost 1.6 |

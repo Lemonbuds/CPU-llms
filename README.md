@@ -81,7 +81,7 @@ as a whole [once so far](docs/processors/apple.md), short of memory; Qwen 3.8 ha
 | [`engines/glimmer`](engines/glimmer/) | Engine for Muse Glimmer 1.5 with draft trees, 128K of context, changes in the middle of a long context; [`rounding/`](engines/glimmer/rounding/) makes the 3-bit weights | AMX, AVX-512, AVX2, Apple and other ARM |
 | [`engines/glimmer-many`](engines/glimmer-many/) | Many requests in one pass of the same model | AMX |
 | [`engines/ternary`](engines/ternary/) | Engines for models with weights of three values: Qwen 3.8 27B and Inkling 2 Mini | Qwen: as above. Inkling: AMX |
-| [`engines/bitnet`](engines/bitnet/) | BitNet b1.58 2B, and an output matrix that proves its best word from half a bit a weight | AVX-512 |
+| [`engines/bitnet`](engines/bitnet/) | BitNet b1.58 2B, and a search for the best word that reads half a bit a weight and works the few candidates left out in full | AVX-512 |
 | [`patches/qwen-coder-apple`](patches/qwen-coder-apple/) | Faster 4 and 6-bit kernels for llama.cpp, tested with Qwen2.5-Coder 3B | Apple |
 | [`patches/glimmer-apple`](patches/glimmer-apple/) | Kernels for 2 and 3-bit Glimmer files in llama.cpp, long-context attention, reading with Accelerate | Apple |
 | [`models/`](models/) | Model cards of weights that we changed | |

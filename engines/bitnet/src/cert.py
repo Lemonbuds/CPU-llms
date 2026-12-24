@@ -1,7 +1,7 @@
-"""Builds the certified vocabulary head of cert.h for any BF16 output matrix and a sample of final states.
+"""Builds the vocabulary head of cert.h for any BF16 output matrix and a sample of final states.
 
 Only the speed depends on the sample: the gauge fitted to it is applied to the rows through its exact inverse, so the
-bound holds for every query. To check a build, compare its decisions with the argmax of the full float64 product (check_head.py).
+bound, as far as it goes (README.md), does not depend on the query. To check a build, compare its decisions with the argmax of the full float64 product (check_head.py).
 """
 import ctypes as C, math, time
 import numpy as np
@@ -68,7 +68,7 @@ class Head:
 
     def __init__(self, lib, pool, E, gauge, s, g, k, planes, threads=4, delta=(0.7e-12, 0.1e-12), seed=None, log=print):
         """s: rotation block, g: coordinates per 6-bit index, k: rank of the gauge, planes: 64-byte lines per row in each
-        bit plane, delta: chance that the bound of stage 1, or of any one plane, fails for a given query."""
+        bit plane, delta: the chance aimed at that the bound of stage 1, or of any one plane, fails for a given query."""
         t0 = time.time(); V, d = E.shape; m = d // s; self.lib, self.pool, self.E, self.V, self.d = lib, pool, E, V, d
         assert d % s == 0 and s % g == 0 and d // g % 4 == 0 and s % 64 == 0 and all(64 < 512 * n <= d + 511 for n in planes)
         self.mu, size, (U, uc, a) = gauge["mu"], gauge["size"], gauge[k]

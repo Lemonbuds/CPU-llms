@@ -1,14 +1,15 @@
-# Exact kernels for x86: vocabulary head and BitNet body
+# Kernels for x86: vocabulary head and BitNet body
 
 > Technical notes of the engine, written while it was built. Seven-character version ids belong to a development history that is not public, and the raw logs of the runs are not in this repository. The overview is in the [main README](../../README.md).
 
 21 and 22 December 2026. Two pieces of earlier work, taken further on one machine and checked
-against a reference at every step. Nothing here changes a model: every result is the one the plain computation gives.
+against a reference at every step. The body gives the bits of the plain
+computation. The head gives its word up to a very small chance of error, which is a design target and not proved for the whole program (below); no error has been seen.
 
 Machine: 4 vCPU of an Intel Xeon with AVX-512 (VNNI, VBMI2, BITALG, FP16) and AMX, 16 GB, a shared cloud host; on 22 December
 an Emerald Rapids at 2.1 GHz. Memory speed on it moves by up to 30% between minutes, so arms were always interleaved and medians are quoted.
 
-## 1. A vocabulary head that reads half a bit per weight and still returns the exact argmax
+## 1. A vocabulary head that reads half a bit per weight and found the exact argmax every time
 
 The head multiplies the final state with one row per token, 128,256 × 2,560 numbers for BitNet and 202,048 × 6,656 for
 Muse Glimmer 1.5. For a greedy token only the largest product matters. `cert.h` finds it in stages:
@@ -21,7 +22,7 @@ Muse Glimmer 1.5. For a greedy token only the largest product matters. `cert.h` 
    below the best exact score seen so far.
 4. What survives is scored with its BF16 row in float64.
 
-**The bound.** Let `w` be the vector that a code stands for and `X` the transformed row. The encoder makes
+**The bound, for exact arithmetic.** Let `w` be the vector that a code stands for and `X` the transformed row. The encoder makes
 `<w_b, X_b> / |X_b|²` the same in every block `b`, so the error of the estimate is `Σ |o_b| |q_b| ξ_b`, where `o_b` is the
 part of `w_b` orthogonal to `X_b`. The rotations are drawn once, privately, and never depend on a query. Given the code,
 each `ξ_b` is one coordinate of an independent uniform point on a sphere, a mixture of Rademacher sums. The rounding of
@@ -51,7 +52,7 @@ on them, 960 decisions in all, none different. The dense Glimmer head was timed 
 too high by an unknown amount.
 
 Limits. This is one decision at a time and greedy only. When 16 positions share a pass, as in speculative decoding, the
-dense head on AMX costs 1.1 ms per position on the same machine, and the certified head has no advantage. The 10⁻¹² comes from
+dense head on AMX costs 1.1 ms per position on the same machine, and the fast search has no advantage. The 10⁻¹² comes from
 the outline of a proof above, for a query that is rotated in exact arithmetic. It is not a complete proof for the program: the rotation
 runs in single precision, for which the bound allows 10⁻⁵ of the query's length. Measured on 256 made-up queries the error is at most
 5 · 10⁻⁷, but nothing proves that it always stays below. And 1,536 decisions cannot test a rate of 10⁻¹².
@@ -71,10 +72,10 @@ of Chinese, five rounds, 48 new tokens each, arms in random order):
 | 2 bits | int8 | 21.3 (20.0–27.3) | 46.9 | 5 of 20 |
 | 1.6 bits | dense BF16 | 34.0 (30.9–43.9) | 29.4 | 20 of 20 |
 | 1.6 bits, skips zeros | dense BF16 | 30.6 (28.2–35.3) | 32.7 | 20 of 20 |
-| 1.6 bits, skips zeros | certified | **9.3** (8.1–11.2) | **107.5** | 20 of 20 |
-| 2 bits, skips zeros | certified | 11.6 (10.0–13.2) | 86.2 | 20 of 20 |
+| 1.6 bits, skips zeros | fast search | **9.3** (8.1–11.2) | **107.5** | 20 of 20 |
+| 2 bits, skips zeros | fast search | 11.6 (10.0–13.2) | 86.2 | 20 of 20 |
 
-The dense head is most of a token in this model, so the certified head brings most of the gain. The int8 head is fast too, but
+The dense head is most of a token in this model, so the fast search brings most of the gain. The int8 head is fast too, but
 it changes the reply in 15 of 20 runs.
 
 ## Reproduce
