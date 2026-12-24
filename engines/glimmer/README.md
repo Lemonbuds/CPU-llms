@@ -244,7 +244,8 @@ only the last 2,048 positions and keep them in a ring. The other 13 see everythi
 the weights. A score there stays an integer until it is an 8-bit weight: its distance from a reference is the index into a table of 64 powers of
 two. The few weights above the reference, 24 to 54 a query, are computed exactly. 16 queries against 64 positions take 541 cycles that
 way, read from main memory, where the first version of the [128K work](long/README.md) took 2,060. For that, all positions of a head share one grid per dimension.
-When a later text has larger numbers, the grid becomes coarser and the older positions follow, so nothing is ever cut off. The newest 512
+When a later text has larger numbers, the grid becomes coarser and the older positions follow, so nothing is ever cut off. What they were before is
+kept (up to 16 MB, and only while the context can still go back that far), so a second question behind a document finds the bits of a document that was just read. The newest 512
 positions stay in 16 bits. Two cores share the positions of a head, and a core that has finished takes over queries of the one with the most work left.
 At a busy time that cuts the attention from 152 to 121 ms a pass.
 Tile products, tile loads and the vector work for the weights run at the same time, but only when none of them waits for another. So a tile is loaded two or three
@@ -282,6 +283,7 @@ smaller. The 16-bit cache uses it too, for the global layers once the context is
 | The same in the whole model, against the engine without a long-context cache, on the first 5,760 positions of a long text: mean difference of the log probability of the next token | 0.127, where this engine and llama.cpp differ by 0.12 to 0.14; perplexity 21.65 against 21.63 |
 | The same at depth, against the independent reference in llama.cpp, 38,400 scored positions | perplexity 21.91 against 21.94; same first choice at 92.7%; no trend with depth |
 | The first four layers of the model as a small one, with caches of 2,048, 4,096 and 16,384 positions (`bench/test_engine.py`): draft trees against one position a pass; a context saved, loaded and stepped back; text written with right and wrong drafts and copies, and a second question after a reply, against plain decoding | the same 64 ids and bits of the logits at every position; the same text |
+| Going back in the context after later text had made grids coarser: a question behind the older text, and contexts saved and loaded on both sides of the change (`bench/test_engine.py`, case `back`) | the bits of a new context |
 | The small model in builds for processors without AMX, and without BF16 and byte tables too, against the build with AMX (`bench/test_builds.py`): a text, 12 draft trees and a draft, with either cache | the same bits |
 | Four layers with made-up weights (`bench/machine.cpp`): this Xeon, compiled by GCC and by clang, an emulated ARM processor, and an Apple M1 Max | the same checksum for the same number of threads |
 | Sines, cosines, powers and logarithms of `src/same.h` against glibc (`bench/test_same.cpp`) | 52 million values, 0 differ |

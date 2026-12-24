@@ -117,16 +117,18 @@ void gx_reround(Engine *e, int from, int to, const float *old) {
     } });
 }
 // The newest slots, [border, n_ctx), also to 8 bits (they stay in the BF16 ring as well). A number that does not fit makes its grid coarser, as in
-// far_::age; then all older slots and the parked slots [parked, parked_end) follow. After this every slot below n_ctx is in the units.
+// far_::age; then all older slots and the parked slots [parked, parked_end) follow, and there is no way back to what they were. After this every slot below
+// n_ctx is in the units.
 void gx_flat(Engine *e, int parked, int parked_end) {
-    const int b = e->border, n = e->n_ctx; if (!e->compact) die("gx_flat needs the 8-bit cache");
+    const int b = e->border, n = e->n_ctx; if (!e->compact) die("gx_flat needs the 8-bit cache"); std::atomic<bool> coarser{false};
     edit::heads(*e, [&](far_::Cache &c) {
         far_::Grid &g = c.grid; std::vector<float> x((size_t)2 * (n - b) * HD + 1); float *k = x.data(), *v = k + (size_t)(n - b) * HD; float top[2 * HD] = {}, change[2 * HD]; std::vector<int> dims;
         for (int s = b; s < n; s++) { float *a = k + (size_t)(s - b) * HD, *w = v + (size_t)(s - b) * HD; edit::ring_floats(c, s, a, w); for (int i = 0; i < HD; i++) top[i] = std::max(top[i], fabsf(a[i])), top[HD + i] = std::max(top[HD + i], fabsf(w[i])); }
         for (int i = 0; i < 2 * HD; i++) { float &s = i < HD ? g.k[i] : g.v[i - HD]; if (top[i] * s > 127) { const float next = 127 / ((i < HD ? 1.2f : 1.5f) * top[i]); change[i] = next / s; s = next; dims.push_back(i); } }
-        if (dims.size()) edit::reround(c, 0, b, change, dims), edit::reround(c, parked, parked_end, change, dims);
+        if (dims.size()) edit::reround(c, 0, b, change, dims), edit::reround(c, parked, parked_end, change, dims), coarser = true;
         for (int s = b; s < n; s++) far_::put8(c.units + (size_t)(s / far_::SLOTS) * far_::UNIT, s % far_::SLOTS, k + (size_t)(s - b) * HD, v + (size_t)(s - b) * HD, g);
     });
+    if (coarser) e->settle(b + Engine::FAR);
 }
 // 8-bit slots [from, from + count) to [to, to + count), in every head. The two ranges may overlap.
 void gx_slots_move(Engine *e, int from, int to, int count) {
@@ -147,7 +149,7 @@ void gx_slots_move(Engine *e, int from, int to, int count) {
 void gx_place(Engine *e, int n) {
     const int b = n / Engine::FAR * Engine::FAR; if (!e->compact) die("gx_place needs the 8-bit cache");
     edit::heads(*e, [&](far_::Cache &c) { alignas(64) float k[HD], v[HD]; for (int s = b; s < n; s++) edit::slot8_floats(c, s, k, v), far_::put(c, s, k, v); });
-    e->border = e->coarse = b;
+    e->settle(e->border = b);
 }
 // ---- pieces of a context kept on disk, to be put into this or another context later
 // Slots [from, from + count) of every head to the file at `at`: [slot][head][keys HD, values HD], 8 bits each. Their grids are those of gx_grids now.

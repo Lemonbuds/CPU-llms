@@ -477,7 +477,7 @@ struct Engine {                                                                 
     // state
     bool fine = false, compact = false; int n_ctx = 0, n_draft = 0, draft_lo = 0, view = 0, high = 0, ring = 0, span = 0, exact = 0; long long long_calls = 0;   // draft_lo: first position whose features the drafter got; view: first one that it shall see; high: slots ever written; ring: slots of the window region; span: row length of the scratch; exact: old arithmetic at any length
                                                      // committed positions; positions whose features the drafter has
-    int border = 0, coarse = 0, fresh = 0;                                         // of the long-context cache: slots before `border` are in 8 bits; since the border `coarse` its grids are what they are; slots of its BF16 ring
+    int border = 0, coarse = 0, fresh = 0; size_t undo = (size_t)16 << 20;         // of the long-context cache: slots before `border` are in 8 bits; it can go back, bit for bit, to positions from `coarse` on; slots of its BF16 ring; most bytes that it keeps for that
     float *feat;                                                                   // [slot - feat0][DL][D] inputs of the feature layers for positions not yet injected
     int feat0 = 0;
     // current pass
@@ -577,17 +577,40 @@ struct Engine {                                                                 
     // number of nodes of a pass or on the shape of their tree, so drafts give the numbers of plain decoding; only no node may stand beyond the next
     // multiple of FAR, where plain decoding would begin to count FAR slots more as old (see generate).
     enum { FAR = far_::FAR, AT_ONCE = far_::MAX_Q / 16 }; far_::Work *work[T] = {}; far_::Help<T> help; far_::Help<T, Flow> flows;
-    void empty() { border = coarse = 0; for (Layer &a : L) for (int h = 0; h < 2; h++) a.far[h].grid = a.start[h]; }
+    template <class F> void caches(const F &f) { for (Layer &a : L) if (!a.local) for (far_::Cache &x : a.far) f(x); }
+    void empty() { border = 0; settle(0); for (Layer &a : L) for (int h = 0; h < 2; h++) a.far[h].grid = a.start[h]; }
+    // The grids and the older slots stay what they are now: no way back, bit for bit, to positions before n.
+    void settle(int n) { coarse = n; caches([](far_::Cache &x) { x.before.clear(); }); }
+    // Does the context that was saved to the file `path` have these grids? Then the numbers of its older slots are these too.
+    bool same_grids(const std::string &path) {
+        FILE *f = fopen(path.c_str(), "rb"); bool same = f != 0; far_::Grid g;
+        if (f) caches([&](far_::Cache &x) { same = same && fread(&g, sizeof g, 1, f) == 1 && !memcmp(&g, &x.grid, sizeof g); }), fclose(f);
+        return same;
+    }
+    int last_change() { int n = coarse; caches([&](far_::Cache &x) { if (x.before.size()) n = std::max(n, x.before.back().first + (int)FAR); }); return n; }       // the border at which a grid became coarser last
+    // What coarser grids replaced (far_::Before) is kept while the context can still go back that far (back_to), the latest first, up to `undo` bytes.
+    void forget_changes() {
+        size_t bytes = 0; int oldest = 0; caches([&](far_::Cache &x) { for (const far_::Before &b : x.before) bytes += b.numbers.size(); });
+        for (;;) {
+            oldest = cap; caches([&](far_::Cache &x) { if (x.before.size()) oldest = std::min(oldest, x.before[0].first); });
+            if (oldest == cap || (oldest + fresh >= high && bytes <= undo)) return;
+            coarse = oldest + FAR; caches([&](far_::Cache &x) { while (x.before.size() && x.before[0].first == oldest) bytes -= x.before[0].numbers.size(), x.before.erase(x.before.begin()); });
+        }
+    }
     void recent(const std::string &path, bool write) {                              // the grids and the BF16 ring of a saved context
         size_t at = 0; if (!compact) return;
         for (Layer &a : L) if (!a.local) for (far_::Cache &x : a.far) file_io(path, &x.grid, at, sizeof x.grid, write), at += sizeof x.grid;
         file_io(path, kv_f, 4096 * (at / 4096 + 1), (size_t)fresh * stride_g * 2 * HD * 2, write);
     }
-    void age() { for (; compact && border + FAR <= n_ctx; border += FAR) { bool c = false;
+    void age() {
+        for (; compact && border + FAR <= n_ctx; border += FAR) {
 #ifdef FAR_DUMP
-        if (dump_kv) for (Layer &a : L) if (!a.local) for (far_::Cache &x : a.far) for (int u = 0; u < FAR / far_::SLOTS; u++) { const int s = (border + far_::SLOTS * u) % x.ring; fwrite(x.keys + (size_t)(s / far_::SLOTS) * far_::HALF, 2, far_::HALF, dump_kv); fwrite(x.values + (size_t)s * HD, 2, (size_t)far_::SLOTS * HD, dump_kv); }
+            if (dump_kv) caches([&](far_::Cache &x) { for (int u = 0; u < FAR / far_::SLOTS; u++) { const int s = (border + far_::SLOTS * u) % x.ring; fwrite(x.keys + (size_t)(s / far_::SLOTS) * far_::HALF, 2, far_::HALF, dump_kv); fwrite(x.values + (size_t)s * HD, 2, (size_t)far_::SLOTS * HD, dump_kv); } });
 #endif
- for (Layer &a : L) if (!a.local) for (far_::Cache &x : a.far) c |= far_::age(x, border); if (c) coarse = border + FAR; } }
+            caches([&](far_::Cache &x) { if (far_::age(x, border) && x.packed.on()) coarse = border + FAR; });
+        }
+        forget_changes();
+    }
     template <class F> void far_heads(int t, const Layer &a, const F &gated) {
         enum { LY = 8704, SLOTS = far_::SLOTS, STEP = far_::BLOCK }; const int kv = t / SIDES, side = t % SIDES, units = border / SLOTS, from = std::min(units, long_from / FAR * STEP), all = (units - from) / STEP; const far_::Cache &c = a.far[kv];
         const int u0 = from + all * (SIDES - 1 - side) / SIDES * STEP, u1 = from + all * (SIDES - side) / SIDES * STEP;       // its part of the old slots; the first thread has the latest
@@ -1110,13 +1133,16 @@ static int back_to(Engine *e, int n, bool same_bits) {
     if (n >= e->n_ctx) return 1;
     if (n == 0) e->high = 0, e->empty();
     const int b = n / Engine::FAR * Engine::FAR; const bool aged = e->compact && b < e->border;                        // some of the slots that then were in BF16 are in 8 bits now
-    if (std::max(0, n - e->window + 1) + e->ring < e->high || (aged && ((same_bits && b < e->coarse) || b + e->fresh < e->high))) return 0;
-    if (aged) e->border = b;
+    if (std::max(0, n - e->window + 1) + e->ring < e->high || (same_bits && b && b < e->coarse) || (aged && b + e->fresh < e->high)) return 0;
+    if (aged && b) e->border = b, e->caches([&](far_::Cache &x) { far_::finer(x, b); });
+    else if (e->compact && !b) e->empty();                                        // without slots in 8 bits the grids are those of a new context
     e->n_ctx = n; e->n_draft = std::min(e->n_draft, n); e->draft_lo = std::min(e->draft_lo, n); e->feat0 = e->n_draft; return 1;
 }
 int gx_rewind(Engine *e, int n) { return back_to(e, n, true); }                   // to the state that reading n positions gives, bit for bit
-// The same also if a number that came after position n was too large for its 8-bit grid: the grid was made coarser, and the slots before n stay rounded to it.
+// The same also if a number that came after position n was too large for its 8-bit grid and the engine no longer has what the coarser grid replaced: the
+// slots before n stay rounded to that grid. gx_undo: for tests, how many bytes of what was replaced it keeps.
 int gx_back(Engine *e, int n) { return back_to(e, n, false); }
+void gx_undo(Engine *e, size_t bytes) { e->undo = bytes; e->forget_changes(); }
 // The drafter does without the context so far. For long prompts: it sees a window, so only the end of a prompt has to be injected.
 void gx_skip_draft(Engine *e) { e->n_draft = e->feat0 = e->draft_lo = e->n_ctx; }
 // 1: the long context takes the arithmetic of the short one (slow, a reference for tests).
@@ -1127,26 +1153,28 @@ void gx_exact(Engine *e, int on) {
 long long gx_long_calls(Engine *e) { return e->long_calls; }
 void gx_long_from(int slot) { long_from = slot; }
 // A measurement only: an empty context whose next position is n (a multiple of 512), to see what the position alone does to the output.
-void gx_seek(Engine *e, int n) { long_from = n; if (e->compact) e->empty(), e->border = e->coarse = n; e->n_ctx = e->n_draft = e->draft_lo = e->feat0 = e->high = n; }
+void gx_seek(Engine *e, int n) { long_from = n; if (e->compact) e->empty(), e->settle(e->border = n); e->n_ctx = e->n_draft = e->draft_lo = e->feat0 = e->high = n; }
 // The state of the context to a directory and back. The region of the global layers only grows, so a save writes the chunks from position `from` on;
 // from = 0 writes everything. load: what = 1 reads only the ring and the counters (the global region in memory is that of the file, or a longer one).
 enum { MAGIC = 0x676c6d32 }; struct Saved { int magic, n_ctx, n_draft, draft_lo, high, ring, feat0, layers, cap, chunk, border, coarse, fresh; };
 void gx_save(Engine *e, const char *dir, int from) {
-    const std::string d = dir; if (e->compact) from = from / Engine::FAR * Engine::FAR, from = e->coarse > from ? 0 : from;      // a coarser grid has changed the older slots too
+    const std::string d = dir; if (e->compact) from = e->same_grids(d + "/recent.bin") ? from / Engine::FAR * Engine::FAR : 0;      // another grid: the older slots have changed too
     const size_t c0 = from / e->grain, c1 = ((e->compact ? e->border : e->n_ctx) + e->grain - 1) / e->grain, chunk = e->gchunk, head = (size_t)(e->cap / e->grain) * chunk;
     if (c1 > c0) for (size_t h = 0; h < e->stride_g; h++) file_io(d + "/global.bin", e->kv_g + h * head + c0 * chunk, h * head + c0 * chunk, (c1 - c0) * chunk, true);
     file_io(d + "/local.bin", e->kv_l, 0, (size_t)(e->ring / 32) * e->stride_l * 2, true);
     file_io(d + "/features.bin", e->feat, 0, (size_t)MAX_POS * DL * D * 4, true); e->recent(d + "/recent.bin", true);
-    Saved s = {MAGIC, e->n_ctx, e->n_draft, e->draft_lo, e->high, e->ring, e->feat0, e->layers, e->cap, e->format(), e->border, e->coarse, e->fresh}; file_io(d + "/state.tmp", &s, 0, sizeof s, true); rename((d + "/state.tmp").c_str(), (d + "/state.bin").c_str());
+    Saved s = {MAGIC, e->n_ctx, e->n_draft, e->draft_lo, e->high, e->ring, e->feat0, e->layers, e->cap, e->format(), e->border, e->last_change(), e->fresh}; file_io(d + "/state.tmp", &s, 0, sizeof s, true); rename((d + "/state.tmp").c_str(), (d + "/state.bin").c_str());
 }
 int gx_load(Engine *e, const char *dir, int what) {
     const std::string d = dir; Saved s; file_io(d + "/state.bin", &s, 0, sizeof s, false);
     if (s.magic != MAGIC || s.ring != e->ring || s.fresh != e->fresh || s.layers != e->layers || s.n_ctx > e->cap || s.chunk != e->format()) return 0;
     const size_t chunk = e->gchunk;
-    if (e->compact && s.coarse != e->coarse) what = 0;                            // the slots in memory have other grids
+    if (e->compact && what == 1) {                                                // do the slots in memory have the grids of the file?
+        e->caches([&](far_::Cache &x) { far_::finer(x, s.border); }); if (!e->same_grids(d + "/recent.bin")) what = 0;
+    }
     if (what != 1) for (size_t h = 0; h < e->stride_g; h++) file_io(d + "/global.bin", e->kv_g + h * (e->cap / e->grain) * chunk, h * (s.cap / e->grain) * chunk, (size_t)(((e->compact ? s.border : s.n_ctx) + e->grain - 1) / e->grain) * chunk, false);
     file_io(d + "/local.bin", e->kv_l, 0, (size_t)(e->ring / 32) * e->stride_l * 2, false); file_io(d + "/features.bin", e->feat, 0, (size_t)MAX_POS * DL * D * 4, false); e->recent(d + "/recent.bin", false);
-    e->border = s.border; e->coarse = s.coarse; e->n_ctx = s.n_ctx; e->n_draft = s.n_draft; e->draft_lo = s.draft_lo; e->high = s.high; e->feat0 = s.feat0; return 1;
+    e->border = s.border; e->settle(s.coarse); e->n_ctx = s.n_ctx; e->n_draft = s.n_draft; e->draft_lo = s.draft_lo; e->high = s.high; e->feat0 = s.feat0; return 1;
 }
 #ifdef FAR_DUMP
 // For the study of key and value formats (long/kvstudy): a context that an engine with 8-bit units saved, in the format of this engine, without reading the
@@ -1156,10 +1184,11 @@ int gx_convert(Engine *e, const char *dir, const char *kv) {
     const std::string d = dir; Saved s; file_io(d + "/state.bin", &s, 0, sizeof s, false);
     if (!e->compact || s.magic != MAGIC || s.ring != e->ring || s.fresh != e->fresh || s.layers != e->layers || s.n_ctx > e->cap) return 0;
     FILE *f = fopen(kv, "rb"); if (!f) return 0;
-    e->empty(); bool ok = true;
+    e->empty(); bool ok = true; int last = 0;
     for (int border = 0; ok && border + Engine::FAR <= s.border; border += Engine::FAR) {
         for (Layer &a : e->L) if (!a.local) for (far_::Cache &x : a.far) for (int u = 0; u < Engine::FAR / far_::SLOTS; u++) { const int at = (border + far_::SLOTS * u) % x.ring; ok &= fread(x.keys + (size_t)(at / far_::SLOTS) * far_::HALF, 2, far_::HALF, f) == far_::HALF && fread(x.values + (size_t)at * HD, 2, far_::SLOTS * HD, f) == far_::SLOTS * HD; }
-        bool c = false; if (ok) for (Layer &a : e->L) if (!a.local) for (far_::Cache &x : a.far) c |= far_::age(x, border); if (c) e->coarse = border + Engine::FAR;
+        if (ok) e->caches([&](far_::Cache &x) { if (far_::age(x, border)) last = border + Engine::FAR; });
+        e->settle(last);
     }
     fclose(f); if (!ok) return 0;
     std::vector<far_::Grid> grids; for (Layer &a : e->L) if (!a.local) for (far_::Cache &x : a.far) grids.push_back(x.grid);

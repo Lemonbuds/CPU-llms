@@ -50,7 +50,7 @@ class Glimmer:
                         ("gx_save", None, [p, ctypes.c_char_p, i]), ("gx_load", i, [p, ctypes.c_char_p, i]), ("gx_long_calls", ctypes.c_longlong, [p]), ("gx_forward", None, [p, i, p, p, p, p, p]), ("gx_score", None, [p, i, p, p, p, p, p]), ("gx_commit", None, [p, i, p]),
                         ("gx_inject", None, [p]), ("gx_fine", None, [p, i]), ("gx_draft", None, [p, i, p, p]), ("gx_view", None, [p, i]), ("gx_ahead", None, [p, i]), ("gx_children", None, [p, i, i, ctypes.c_float, i, p, p]), ("gx_look", None, [p, p]), ("gx_many", None, [p, i, p, p, p, p, p, p]), ("gx_copy", None, [p, i, i, i, i]), ("gx_features", p, [p]), ("gx_clock", None, [p, p, i])):
             getattr(c, f).restype = r; getattr(c, f).argtypes = a
-        self.e = c.gx_open2(str(weights).encode(), cap, int(room or free_memory() - RESERVE), -2 if shorter else streamed, back, compact); self.cap = c.gx_cap(self.e); self.compact = compact > 0 or compact < 0 and cap > 32768; self.step = 96; self.tokens = []; self.last = None; self.cost, self.reach, self.ahead = Cost(bool(c.gx_amx())), Reach(bool(c.gx_amx())), BLOCK      # tokens: what the context holds
+        self.e = c.gx_open2(str(weights).encode(), cap, int(room or free_memory() - RESERVE), -2 if shorter else streamed, back, compact); self.cap = c.gx_cap(self.e); self.compact = compact > 0 or compact < 0 and cap > 32768; self.step = 96; self.tokens = []; self.same_bits = True; self.last = None; self.cost, self.reach, self.ahead = Cost(bool(c.gx_amx())), Reach(bool(c.gx_amx())), BLOCK      # tokens: what the context holds
 
     n = property(lambda s: s.c.gx_context(s.e))
 
@@ -102,11 +102,14 @@ class Glimmer:
         a = np.ascontiguousarray(nodes, np.int32); self.c.gx_commit(self.e, len(a), a.ctypes.data); self.tokens += self.last[a].tolist()
 
     def rewind(self, n=0, same_bits=True):
-        """Back to the first n positions. False, and nothing changes, when the context is long and n is further back than the engine keeps. In 8 bits the older
-        positions share one grid, which becomes coarser when a number does not fit. same_bits=False: go back even if that has happened since position n; the
-        positions before n stay rounded to the coarser grid, by at most a step from what reading them again would give."""
-        if not (self.c.gx_rewind if same_bits else self.c.gx_back)(self.e, n): return False
-        del self.tokens[n:]; return True
+        """Back to the first n positions, to the state that reading them anew gives, bit for bit. False, and nothing changes, when the context is long and n is
+        further back than the engine keeps. In 8 bits the older positions share one grid, which becomes coarser when a number does not fit; the engine keeps what
+        that replaced, up to 16 MB. same_bits=False: go back even if it has not kept enough. The positions before n then stay rounded to the coarser grid, by at
+        most a step from what reading them again would give, and the attribute same_bits is False until the context has less than FAR tokens, none of which are
+        in 8 bits."""
+        exact = self.c.gx_rewind(self.e, n)
+        if not exact and (same_bits or not self.c.gx_back(self.e, n)): return False
+        self.same_bits = n < FAR or (self.same_bits and bool(exact)); del self.tokens[n:]; return True
 
     def exact(self, on):
         """Reference mode for tests: the global layers use the arithmetic of short contexts at any length (slow)."""
@@ -119,6 +122,7 @@ class Glimmer:
     def load(self, directory, ring_only=False):
         """The context from a directory. ring_only: the directory holds a start of the present context (seconds instead of reading 2 GB)."""
         if not self.c.gx_load(self.e, str(directory).encode(), int(ring_only)): raise ValueError("this context was saved by another configuration")
+        self.same_bits = True
         self.tokens = np.load(os.path.join(directory, "tokens.npy")).tolist()
     def inject(self): self.c.gx_inject(self.e)
 

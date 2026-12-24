@@ -55,7 +55,9 @@ struct Packed {
     void set(int k, int v) { kb = k; vb = v; bytes = k ? HALF + (k - 4 + v - 4) * (HALF / 8) + 4 * HD : (int)UNIT; }
     const uint8_t *keys(const uint8_t *p) const { return p; } const uint8_t *values(const uint8_t *p) const { return p + HALF / 2 + (kb - 4) * (HALF / 8); } const uint8_t *tables(const uint8_t *p) const { return p + bytes - 4 * HD; }
 };
-struct Cache { int8_t *units = 0; uint16_t *keys = 0, *values = 0; int ring = 0; Grid grid; Packed packed; };     // units: bytes, or packed units of packed.bytes each
+// What dimension i (of the values: HD + i) was before its grid became coarser: the step, and the numbers of the slots below `first`.
+struct Before { int first, i; float step; std::vector<int8_t> numbers; };
+struct Cache { int8_t *units = 0; uint16_t *keys = 0, *values = 0; int ring = 0; Grid grid; Packed packed; std::vector<Before> before; };     // units: bytes, or packed units of packed.bytes each; before: the latest changes of the grid, oldest first
 // Where a number of a slot is in its unit. Keys: tiles of 16 slots x 64 dimensions, four dimensions side by side. Values: tiles of 64 slots x 16
 // dimensions, four slots side by side, in the order in which the weights leave the registers.
 constexpr int key_place(int slot, int i) { return slot / 16 * 2048 + i / 64 * 1024 + i % 64 / 4 * 64 + slot % 16 * 4 + i % 4; }
@@ -157,8 +159,10 @@ static inline void pack(const Packed &f, uint8_t *p, const float *k, const float
 static inline void repack(const Packed &f, uint8_t *p, int i, float change) {
     const Part t = part(f, p, i < HD); float y[SLOTS]; for (int s = 0; s < SLOTS; s++) y[s] = packed_number(t, s, i % HD) * change; pack_one(t, i % HD, y);
 }
+static inline float &step(Grid &g, int i) { return i < HD ? g.k[i] : g.v[i - HD]; }
+static inline int8_t &number(const Cache &c, int slot, int i) { return c.units[(size_t)(slot / SLOTS) * UNIT + (i < HD ? key_place(slot % SLOTS, i) : value_place(slot % SLOTS, i - HD))]; }
 // The FAR slots from `first` on, a multiple of FAR, go from the ring to 8 bits. Returns whether they did not fit the grid: then it is coarser now, and the
-// older units have been rounded to it.
+// older units have been rounded to it. c.before has what they were, if they are bytes.
 static bool age(Cache &c, int first) {
     Grid &g = c.grid; std::vector<float> x((size_t)2 * FAR * HD); float *const k = x.data(), *const v = k + (size_t)FAR * HD; float top[2 * HD] = {}, change[2 * HD]; std::vector<int> coarser;
     for (int n = 0; n < FAR; n++) {
@@ -168,16 +172,27 @@ static bool age(Cache &c, int first) {
         for (int i = 0; i < HD; i++) top[i] = std::max(top[i], fabsf(a[i])), top[HD + i] = std::max(top[HD + i], fabsf(w[i]));
     }
     const float reach = c.packed.on() ? (float)LIMIT_PACKED : 127.f;
-    for (int i = 0; i < 2 * HD; i++) { float &s = i < HD ? g.k[i] : g.v[i - HD]; if (top[i] * s > reach) { const float next = reach / ((i < HD ? 1.2f : 1.5f) * top[i]); change[i] = next / s; s = next; coarser.push_back(i); } }
+    for (int i = 0; i < 2 * HD; i++) {
+        float &s = step(g, i); if (top[i] * s <= reach) continue;
+        const float next = reach / ((i < HD ? 1.2f : 1.5f) * top[i]); change[i] = next / s;
+        if (!c.packed.on()) { c.before.push_back({first, i, s, std::vector<int8_t>(first)}); for (int n = 0; n < first; n++) c.before.back().numbers[n] = number(c, n, i); }
+        s = next; coarser.push_back(i);
+    }
     if (c.packed.on()) {
         uint8_t *p = (uint8_t *)c.units; const size_t each = c.packed.bytes;
         if (coarser.size()) for (int u = 0; u < first / SLOTS; u++) for (int i : coarser) repack(c.packed, p + u * each, i, change[i]);
         for (int u = 0; u < FAR / SLOTS; u++) pack(c.packed, p + (size_t)(first / SLOTS + u) * each, k + (size_t)u * SLOTS * HD, v + (size_t)u * SLOTS * HD, g);
         return coarser.size() > 0;
     }
-    if (coarser.size()) for (int u = 0; u < first / SLOTS; u++) for (int i : coarser) for (int s = 0; s < SLOTS; s++) { int8_t &b = c.units[(size_t)u * UNIT + (i < HD ? key_place(s, i) : value_place(s, i - HD))]; b = (int8_t)lrintf(b * change[i]); }
+    for (int i : coarser) for (int n = 0; n < first; n++) { int8_t &b = number(c, n, i); b = (int8_t)lrintf(b * change[i]); }
     for (int n = 0; n < FAR; n++) put8(c.units + (size_t)((first + n) / SLOTS) * UNIT, n % SLOTS, k + (size_t)n * HD, v + (size_t)n * HD, g);
     return coarser.size() > 0;
+}
+// The slots below `border` and the grid become what they were before anything after them was read, as far as c.before goes back.
+static inline void finer(Cache &c, int border) {
+    for (; c.before.size() && c.before.back().first >= border; c.before.pop_back()) {
+        const Before &b = c.before.back(); step(c.grid, b.i) = b.step; for (int n = 0; n < border; n++) number(c, n, b.i) = b.numbers[n];
+    }
 }
 static FAR_AI __m512 value16(const int8_t *unit, int slot, int i) { return _mm512_cvtepi32_ps(_mm512_srai_epi32(_mm512_sll_epi32(_mm512_loadu_si512(unit + value_place(slot & ~3, i)), _mm_cvtsi32_si128(24 - 8 * (slot % 4))), 24)); }     // times grid.v
 static FAR_AI __m512 power2(__m512 y) {                                           // 2^y, relative error below 8e-5

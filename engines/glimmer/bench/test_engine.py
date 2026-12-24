@@ -12,13 +12,13 @@
    if the context gives up memory first.
 7. Several contexts that share their passes, and the first part of whose texts is copied from one to the others, get the logits and the inputs of the drafter
    that each gets alone.
-8. A question behind a long text is answered without reading the text again, even if a grid of the 8-bit cache has become coarser since. Then the logits are
-   not equal bit for bit to those of a new context, but close.
+8. A question behind a long text is answered without reading the text again and with the logits of a new context, even if a grid of the 8-bit cache has become
+   coarser since. If the engine could not keep what the coarser grid replaced they are close, not equal. Saved contexts follow such steps back.
 
 1 to 5 with the 16-bit cache of short contexts, with the 8-bit cache of long ones and with packed units of 6 bits. The texts are random tokens, with passages that occur twice, in
 messages.
 """
-import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+import ctypes, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import glimmer
@@ -237,34 +237,79 @@ def test_many(lib, weights):
 
 
 def test_back(lib, weights):
-    finer, rng, seen = tempfile.mkdtemp(), np.random.default_rng(5), []
+    finer, rng, seen, equal = tempfile.mkdtemp(), np.random.default_rng(5), [], []
     try:
         for name in os.listdir(weights):
             if name != "grids.bin":
                 os.symlink(os.path.realpath(os.path.join(weights, name)), os.path.join(finer, name))
         grids = np.fromfile(os.path.join(weights, "grids.bin"), np.float32).reshape(-1, 3, 128)      # a layer and head: steps a unit of keys, of values, means of keys
-        grids[:, :2] *= 1.5                                                        # so fine that many numbers do not fit
+        grids[:, :2] *= 2                                                          # so fine that many numbers do not fit
         grids.tofile(os.path.join(finer, "grids.bin"))
         g, tokens = Glimmer(os.path.abspath(lib), finer, 16384, room=int(3.2e9), compact=1), text(rng, 6000)
-        for start in range(700, 5000, 400):
+        g.c.gx_undo.argtypes, g.c.gx_grids.argtypes, asked = [ctypes.c_void_p, ctypes.c_size_t], [ctypes.c_void_p, ctypes.c_void_p], tokens[5900:5930]
+        same = lambda x, y: all(np.array_equal(a, b) for a, b in zip(x, y))
+
+        def leave(start, more=700):
+            """Reads `more` tokens behind the first `start`. Returns whether that made a grid coarser."""
+            before, after = np.zeros((26, 3, 128), np.float32), np.zeros((26, 3, 128), np.float32)
+            g.c.gx_grids(g.e, before.ctypes.data)
+            g.prefill(tokens[start:start + more], drafter=False)
+            g.c.gx_grids(g.e, after.ctypes.data)
+            return not np.array_equal(before, after)
+
+        def ask(start, question=asked):
+            """The question behind tokens[:start]. Nothing else may be read for it."""
+            count, forward = [], g.forward
+            g.forward = lambda part, *more, **other: count.append(len(part)) or forward(part, *more, **other)
+            answer = g.prompt(tokens[:start] + question, drafter=False)
+            g.forward = forward
+            assert sum(count) == len(question), (start, count)
+            return answer
+
+        for start in range(700, 4300, 400):
             g.rewind(0)
             g.prefill(tokens[:start], drafter=False)
-            g.prefill(tokens[start:start + 700], drafter=False)
-            if g.c.gx_rewind(g.e, start):                                          # no grid has changed: that is what the other tests are about
+            want = g.prefill(asked, drafter=False)                                 # a new context
+            g.rewind(start)
+            if not leave(start):
                 continue
-            question, read_, forward = tokens[5900:5930], [], g.forward
-            g.forward = lambda part, *more, **other: read_.append(len(part)) or forward(part, *more, **other)
-            ids, z = g.prompt(tokens[:start] + question, drafter=False)
-            assert sum(read_) == len(question), (start, read_)
-            g.forward = forward
+            assert same(ask(start), want) and g.same_bits, start
+            equal.append(start)
+            g.rewind(start)
+            leave(start)
+            g.c.gx_undo(g.e, 0)                                                    # forgets what the coarser grids replaced: the older slots stay rounded to them
+            there = dict(zip(want[0][0].tolist(), want[1][0].tolist()))
+            ids, z = ask(start)
+            seen.append(max(abs(x - there[i]) for i, x in zip(ids[0].tolist(), z[0].tolist()) if i in there))
+            assert not g.same_bits
+            g.c.gx_undo(g.e, 1 << 24)
+        assert len(equal) > 2 and 0 < max(seen) < .3, (equal, seen)
+        for start in (1, 300, 511):                                                # no slot that stays is in 8 bits: nothing has to be kept
             g.rewind(0)
-            ids2, z2 = g.prefill(tokens[:start] + question, drafter=False)
-            anew = dict(zip(ids2[0].tolist(), z2[0].tolist()))
-            seen.append(max(abs(x - anew[i]) for i, x in zip(ids[0].tolist(), z[0].tolist()) if i in anew))
-        assert len(seen) > 2 and max(seen) < .3, seen
+            g.c.gx_undo(g.e, 0)
+            g.prefill(tokens[:start], drafter=False)
+            want = g.prefill(tokens[3000:3700], drafter=False)
+            g.rewind(start)
+            assert leave(start, 2000) and same(ask(start, tokens[3000:3700]), want) and g.same_bits, start
+        # Saved, read on with coarser grids, saved there, stepped back and saved again: the file has to follow both ways
+        start = equal[0]
+        g.rewind(0)
+        g.c.gx_undo(g.e, 1 << 24)
+        g.prefill(tokens[:start], drafter=False)
+        g.save(finer)
+        assert leave(start)
+        g.save(finer, since=start)
+        want = ask(start)
+        g.rewind(start)
+        g.save(finer, since=start)
+        for ring_only in (False, True):
+            g.rewind(0) if not ring_only else leave(g.n)
+            g.load(finer, ring_only)
+            assert same(ask(start), want), ring_only
     finally:
         shutil.rmtree(finer)
-    return f"{len(seen)} questions behind up to 4,700 tokens, logits up to {max(seen):.3f} from those of a new context"
+    return (f"{len(equal)} questions behind up to {max(equal)} tokens after the grids had changed, equal to a new context; if the engine forgets what they were, "
+            f"logits up to {max(seen):.3f} from it")
 
 
 CASES = {"short": (2048, 100), "0": (4096, 700), "1": (16384, 4000), "66": (16384, 4000)}     # positions of the cache, tokens of the text; "1" has the 8-bit cache, "66" packed units of 6 bits (any of 44 ... 66 can be asked for by name)
@@ -296,7 +341,7 @@ if __name__ == "__main__":
     elif len(sys.argv) > 3 and sys.argv[3] == "many":
         print(f"several contexts in a pass: {test_many(*sys.argv[1:3])}, equal")
     elif len(sys.argv) > 3 and sys.argv[3] == "back":
-        print(f"back although a grid is coarser: {test_back(*sys.argv[1:3])}")
+        print(f"back to where the grids were finer: {test_back(*sys.argv[1:3])}")
     elif len(sys.argv) > 3:
         main(*sys.argv[1:4])
     else:                                                                         # an engine for each case, in a process of its own
