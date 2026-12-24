@@ -164,9 +164,11 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
 9. **128K of context.** After so many words about half of a query's weight lies on the last thousand of them, and the other half is spread thinly over nearly all the rest.
    Nothing of it can be left out, but nothing of it has to be known well either. So the keys and values of all words are kept in two halves of 4 bits, and only the last thousand words are always computed in full 8 bits.
    - **Qwen: a sample** ([`older.h`](bonsai/older.h)). A pass reads the upper halves of all keys, 128 bytes a word, and guesses from them how much each word weighs. Then every word takes part with odds in
-     proportion to its weight and to the size of its value, and one that does counts for those that do not: it is divided by its odds. So the sums are right on average, whatever the text is. About 550 of the 131,000
+     proportion to its weight and to the size of its value, and one that does counts for those that do not: it is divided by its odds. So the sums come out right on average, up to rounding (on made-up data the sum of the weights is 1 to 2% low, which the answer, divided by it, hardly shows). About 550 of the 131,000
      words are enough for a good answer. The heavy ones among them, whose odds are one, are computed from both halves. All others count the same, because weight times size over odds is the same number for each. So
      the upper halves of their values are only added up, as whole numbers. Who takes part is settled by a number that every word has for good, so an answer does not depend on what else is in the pass.
+     Until 24 December these numbers came back every 4,096 words. An outside review built a text whose values repeat in step with them, and the sample gave +0.67 or −0.93 where −0.25 is right. Now every 64 words
+     start at a scrambled place of the table, and such texts have the error of random numbers, 0.03 ([`checks/older.cpp`](checks/older.cpp)). The numbers are still fixed, so a text could be made against them on purpose.
    - **Inkling: all of it** ([`far.h`](inkling/far.h)). A pass reads the upper halves of all keys and values, and the lower ones of the few places that weigh more than 1/256 of the sum. Until 24 December Qwen had this search
      too. It took 62 to 72 ms of a pass; the sample takes 34 to 38. For a pass of one position it reads 1.1 GB and takes 22 to 30 ms; the memory alone needs 18.
 
@@ -199,7 +201,7 @@ These numbers of the makers were not checked here. For comparison, Glimmer in 3 
   prose: loss −0.0015 ± 0.0070. Code: +0.0073 ± 0.0010. So nothing measurable in prose and less than 1% in code.
   For Qwen the same was done with four texts of 96 tokens: loss −0.0040 ± 0.0145, divergence 0.0012 in the median. At about one place in a hundred the model wavers between two ways to go on, and there any
   rounding tips it, also that between two searches which are both exact to a part in ten million. So the text after a long document is one of several that the model could have written, not a worse one.
-- **The sample** (Qwen). The document was read again with it, and nine texts of 448 tokens after it were compared with the exact search in 4 bits: loss of prose +0.0020 ± 0.0014 of 1.43, of code +0.0010 ± 0.0009 of 0.71. For
+- **The sample** (Qwen; measured before its numbers were scrambled, see above). The document was read again with it, and nine texts of 448 tokens after it were compared with the exact search in 4 bits: loss of prose +0.0020 ± 0.0014 of 1.43, of code +0.0010 ± 0.0009 of 0.71. For
   3,072 queries that the model asked during the 14 tasks after the document, all sums were also worked out in double precision: the sampled answers are 2.5% off, 0.8 to 4.4% depending on the layer, with 547 words of 131,000
   a query.
 - **Questions about the document.** Every answer that a program can check is right, 24 of 24 for Inkling and 26 of 26 for Qwen: facts from the beginning, the middle and the end, sums over places far apart, two languages. Four more of Qwen's were read: a good explanation of a class in the document's Python code, a good summary of its first story with a few slips, a essay in a second language with the right facts but some

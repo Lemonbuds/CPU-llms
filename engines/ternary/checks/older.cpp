@@ -45,6 +45,17 @@ int main(int count, char **args) {
         }
         double error = 0; for (int r = 0; r < queries; r++) { double a = 0, b = 0; for (int i = 0; i < HD; i++) { const double x = truth[(size_t)r * HD + i], e = o[(size_t)r * HD + i] / t[r] - x; a += e * e, b += x * x; } error += a / b; } printf("; in pieces %5.2f%%\n", 100 * sqrt(error / queries)); fflush(stdout);
     }
+    // texts that repeat: 131,072 slots of equal weight, whose values are 1 or -1 by their place alone, 1 in the first part of every period of (step * place) % period. The first is
+    // from an outside review, which found that numbers of the slots that came back every 4,096 places gave +0.67 and -0.93 for it instead of -0.25
+    printf("values that repeat, 24 heads and starts each, root mean square error of an answer that random numbers would give about 0.03:"); bool even = true; for (const int *p : {(const int[]){17, 128, 48}, (const int[]){1, 64, 32}, (const int[]){5, 64, 32}, (const int[]){1, 128, 64}, (const int[]){89, 1024, 512}, (const int[]){1, 4096, 2048}, (const int[]){1, 37, 18}}) {
+        static Older flat; static bool made = false; const int M = 131072; if (!made) flat.make(M, 4.f, 0), made = true; double error = 0; std::vector<float> a(HD), b(HD), ask(16 * HD); std::vector<Query> who(16); for (int i = 0; i < HD; i++) a[i] = i % 2 ? 1 : -1; for (int r = 0; r < 16; r++) { for (int i = 0; i < HD; i++) ask[r * HD + i] = i % 4 < 2 ? .5f : -.5f; who[r].pos = M - 1, who[r].sink = -1e30f; memset(who[r].near, 0, sizeof who[r].near); }
+        for (int head = 0; head < 24; head++) {
+            flat.turn = head * 19; double truth = 0; for (int s = 0; s < M; s++) { const float x = (int)((long)p[0] * (s + 1237 * head + (p[1] == 128 && p[0] == 17 ? 96 : 0)) % p[1]) < p[2] ? 1 : -1; truth += x / M; for (float &y : b) y = x; if (s >= M - RECENT) near.put(s, a.data(), b.data()); flat.put(s, a.data(), b.data()); }
+            begin(B[0], who.data(), ask.data(), 16, WINDOW, piece, true); sweep(*R, near, B, 1); begin(F[0], B[0], flat); foresee(*Z, flat, B, F, 1, hope); sample(*Z, flat, B, F, 1, LOTS, hope); finish(B[0]); error += (piece[0] - truth) * (piece[0] - truth);
+        }
+        error = sqrt(error / 24); even &= error < .07; printf(" %.3f", error);
+    }
+    puts(even ? "" : " WRONG");
     double least = 1e30; for (int turn = 0; turn < 20; turn++) { for (int e = 0; e < batches; e++) begin(B[e], query + 16 * e, q + 16 * e * HD, 16, WINDOW, out + 16 * e * HD, true); sweep(*R, near, B, batches); const double t0 = now(); for (int e = 0; e < batches; e++) begin(F[e], B[e], c); foresee(*Z, c, B, F, batches, hope); sample(*Z, c, B, F, batches, LOTS, hope); least = std::min(least, now() - t0); }
     printf("%d queries over %d slots: %.2f ms with one thread\n%d of %d answers are the same when few are asked\nchecksum %016llx\n", queries, N, least * 1e3, same_, few, (unsigned long long)sum); fflush(stdout); _exit(0);
 }

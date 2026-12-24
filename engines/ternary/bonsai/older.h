@@ -2,20 +2,21 @@
 //
 // After 128K tokens about half of a query's weight lies on the last thousand tokens, and the other half is spread thinly over nearly all the others. None of
 // those can be left out, but they need not all be looked at. Here every slot takes part with odds in proportion to its weight and to the size of its value, and
-// what takes part counts for what was left out: it is divided by its odds. So the sums are right on average, and some 550 slots of 131,000 are enough for
+// what takes part counts for what was left out: it is divided by its odds. So the sums come out right on average, up to rounding, and some 550 slots of 131,000 are enough for
 // answers that are 2.5% off (3,072 queries that Qwen asked in 14 tasks; checks/older.cpp has made-up ones).
 //
 // The odds come from the upper halves of all keys, 4 bits a number, which lie together and are read as fast as the memory gives them. They know a score within
 // half a nat or so. A slot whose odds are one or more is looked at closely: its weight and its value are worked out from both halves, 384 bytes. All others that
 // take part count the same, because their weight times their size over their odds is the same number. So the upper halves of their values, 128 bytes each, are
 // just added up as whole numbers of 4 bits. Who takes part is settled by a number that every slot has for good, low for one in a thousand: it takes part if its
-// odds are higher. So a query's result does not depend on the other queries of a pass.
+// odds are higher. So a query's result does not depend on the other queries of a pass. The numbers of 64 slots in a row are spread evenly, and where each 64 start in
+// the table is scrambled (OlderRoom::start). Otherwise the same few places would take part again and again, and a text that repeats in step with them would be misjudged.
 #pragma once
 #include "../inkling/attend.h"
 
-enum { HALF = HD * 32, RECENT = WINDOW + NMAX + SPAN * 64, STRIDE = 4, STRETCH = STRIDE * SPAN, LOTS = 1024, TURNS = 64, EVERY = 128, SAMPLES = 256, FINE = 2048 };      // bytes of the upper halves of a unit's keys; slots kept in 8 bits besides (attend.h); blocks after which the slots that take part are added up, and their units; units after which the numbers of the slots come back; steps of logarithms in an octave
+enum { HALF = HD * 32, RECENT = WINDOW + NMAX + SPAN * 64, STRIDE = 4, STRETCH = STRIDE * SPAN, LOTS = 1024, TURNS = 64, EVERY = 128, SAMPLES = 256, FINE = 2048 };      // bytes of the upper halves of a unit's keys; slots kept in 8 bits besides (attend.h); blocks after which the slots that take part are added up, and their units; units whose numbers the table holds; steps of logarithms in an octave
 struct Older {                                                                     // one key head
-    static constexpr float RANGE = 119.9f; float key = 0; int slots = 0, turn = 0;  // the numbers of a key and of a value are whole ones up to 119: 16 times -7 to 7, and -8 to 7. key: the largest scale of a key; turn: where in the numbers of the slots this head starts
+    static constexpr float RANGE = 119.9f; float key = 0; int slots = 0, turn = 0;  // the numbers of a key and of a value are whole ones up to 119: 16 times -7 to 7, and -8 to 7. key: the largest scale of a key; turn: tells the numbers of this head's slots from those of others
     // k: the scale of the upper half of a key in units of key / 32768, in the order in which scores leave the registers. It makes the upper half as long as the key itself in the key's own direction, so that the error is at a right angle to it and has no
     // mean. size: the logarithm of the scale of the value, in the same order. ks: the scale of the key in the units of k; vs: 1 / scale of the value, the upper half of a float.
     struct alignas(64) Side { int16_t k[64], size[64]; uint16_t ks[64], vs[64]; };
@@ -46,9 +47,11 @@ struct OlderBatch {                                                             
     alignas(64) int8_t q[HD / 64][16][64], own[HD / 64][16][64]; float scale[16], unit[16], sink[16], least[16], norm[16]; int32_t top[16], slope[16]; int sum[16], see[16], n[16], sure[16]; Taken taken[16][MOST + 4]; int32_t place[16][MOST];
 };
 struct OlderRoom {
-    alignas(64) int8_t k[16384]; alignas(64) int32_t x[2][4][16][16]; alignas(64) int16_t kept[2][16][32], lots[TURNS][64]; struct { uint64_t slots; int64_t query; } some[2][17]; float sums[32][16][SAMPLES + 1]; int64_t sizes[SAMPLES + 2], steps[SAMPLES + 2];
-    // The number of a slot, as the logarithm of 1 / number in steps: multiples of the golden section, whose fractions are spread evenly wherever one starts.
-    OlderRoom() { for (int s = 0; s < TURNS * 64; s++) { const double x = (s + .5) * 0.6180339887498949; lots[s / 64][Older::order(Older::place(s % 64))] = (int16_t)std::min(32767., round(-FINE * log2(std::max(x - floor(x), 1e-5)))); } }
+    alignas(64) int8_t k[16384]; alignas(64) int32_t x[2][4][16][16]; alignas(64) int16_t kept[2][16][32], lots[TURNS * 64 + 64]; struct { uint64_t slots; int64_t query; } some[2][17]; float sums[32][16][SAMPLES + 1]; int64_t sizes[SAMPLES + 2], steps[SAMPLES + 2];
+    // The number of a slot, as the logarithm of 1 / number in steps: multiples of the golden section, whose fractions are spread evenly wherever one starts. The 64 slots of a unit take
+    // 64 in a row, in the order in which scores leave the registers. start: from where on, one of 4,096 places, as good as drawn for every unit of every head, in whole numbers and so the same on every processor.
+    OlderRoom() { for (int s = 0; s < TURNS * 64 + 64; s++) { const double x = (s + .5) * 0.6180339887498949; lots[s] = (int16_t)std::min(32767., round(-FINE * log2(std::max(x - floor(x), 1e-5)))); } }
+    static int start(int turn, int unit) { uint64_t x = ((uint64_t)(uint32_t)turn << 32 | (uint32_t)unit) * 0x9E3779B97F4A7C15ull; x = (x ^ x >> 30) * 0xBF58476D1CE4E5B9ull; x = (x ^ x >> 27) * 0x94D049BB133111EBull; return (int)((x ^ x >> 31) % (TURNS * 64)); }
 };
 // Asks for the lines that come next at an even pace, so that the memory never waits for the core: the sides of a block, its keys, and those of the older block beside it, down to the block at `to`. Always four lines at once from four places,
 // which the memory gives a fifth faster than one after the other.
@@ -142,10 +145,10 @@ static void block(OlderRoom &Z, const Older &c, Batch *b, OlderBatch *f, int cou
     enum { PARTS = HD / 64 }; const bool ahead = count <= 2; const Older::Side *side = c.side + from; const int group = from % STRETCH; int8_t *const K = Z.k; int32_t (*const X)[4][16][16] = Z.x;
     struct { int unit, batch, half; } wait = {0, -1, 0}; int any[2] = {0, 0};      // the scores that nobody has looked at yet: of both halves of the unit's slots, for one batch (2), or of one half, for two batches; any: how many queries of a batch take slots of the unit (Z.some: which)
     const auto rows = [&](int second, int half, int a, int z) __attribute__((always_inline)) {      // queries [a, z) of a batch
-        const int u = wait.unit; OlderBatch &F = f[wait.batch + second]; z = std::min(z, b[wait.batch + second].nq); if (a >= z) return; const int32_t (*x)[16][16] = X[second]; const int16_t *k = side[u].k, *size = side[u].size, *lot = Z.lots[(from + u + c.turn) % TURNS]; int16_t (*kept)[32] = Z.kept[second]; const int *see = F.see, *tops = F.top, *slopes = F.slope;
+        const int u = wait.unit; OlderBatch &F = f[wait.batch + second]; z = std::min(z, b[wait.batch + second].nq); if (a >= z) return; const int32_t (*x)[16][16] = X[second]; const int16_t *k = side[u].k, *size = side[u].size, *lot = Z.lots + OlderRoom::start(c.turn, from + u); int16_t (*kept)[32] = Z.kept[second]; const int *see = F.see, *tops = F.top, *slopes = F.slope;
         // below zero where a slot takes part: its score, the size of its value and what its number adds to them are more than `top`
         const auto over = [](const int32_t *x0, const int32_t *x1, __m512i k, __m512i lot, __m512i top, __m512i slope) __attribute__((always_inline)) { return _mm512_subs_epi16(_mm512_subs_epi16(top, _mm512_mulhrs_epi16(_mm512_packs_epi32(_mm512_srai_epi32(_mm512_load_si512(x0), 4), _mm512_srai_epi32(_mm512_load_si512(x1), 4)), k)), _mm512_mulhrs_epi16(lot, slope)); };
-        const __m512i k0 = _mm512_load_si512(k), n0 = _mm512_adds_epi16(_mm512_load_si512(lot), _mm512_load_si512(size)), k1 = _mm512_load_si512(k + 32), n1 = _mm512_adds_epi16(_mm512_load_si512(lot + 32), _mm512_load_si512(size + 32));
+        const __m512i k0 = _mm512_load_si512(k), n0 = _mm512_adds_epi16(_mm512_loadu_si512(lot), _mm512_load_si512(size)), k1 = _mm512_load_si512(k + 32), n1 = _mm512_adds_epi16(_mm512_loadu_si512(lot + 32), _mm512_load_si512(size + 32));
         if (!half) { for (int r = a; r < z; r++) _mm512_store_si512(kept[r], over(x[0][r], x[1][r], k0, n0, _mm512_set1_epi32(tops[r]), _mm512_set1_epi32(slopes[r]))); return; }
         auto *some = Z.some[second] + any[second]; for (int r = a; r < z; r++) {
             if (!(see[r] >> u & 1)) continue; const __m512i top = _mm512_set1_epi32(tops[r]), slope = _mm512_set1_epi32(slopes[r]);
