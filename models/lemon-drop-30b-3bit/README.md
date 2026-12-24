@@ -35,7 +35,7 @@ Linux on an x86 processor. A Xeon with AMX (Sapphire Rapids or later) is what it
 git clone https://github.com/Lemonbuds/CPU-llms && cd CPU-llms/engines/glimmer/src
 g++ -O3 -march=native -std=c++17 -shared -fPIC engine.cpp -o libglimmer.so -lpthread     # g++ 13 or later
 pip install numpy tokenizers huggingface_hub
-hf download REPOSITORY --local-dir ~/lemon-drop                                          # 14.5 GB
+hf download Lemonbuds/Lemon-Drop-30B-3bit --local-dir ~/lemon-drop                                          # 14.5 GB
 python3 chat.py --weights ~/lemon-drop --tokenizer ~/lemon-drop/tokenizer.json --context 131072
 ```
 
