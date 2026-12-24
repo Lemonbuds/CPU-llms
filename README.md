@@ -10,9 +10,9 @@ that change that, from one research project of December 2026, sorted by processo
 On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, one user:
 
 - **6 to 11 times faster than llama.cpp** on the same machine with Qwen 3.8 27B, and about 8 times with Muse Glimmer 1.5 30B, against a file that fits the memory and without a drafter in llama.cpp ([details](docs/results.md)).
-- **Faster than reading speed after 130,000 tokens.** All four large models below still write 10 to 20 tokens a second on average with a long book in the context, and prose alone at 8 or more. People read about five.
-- **A 30B model in 3 bits that keeps its quality in our tests.** Lemon Drop solved 93.9% of HumanEval+; for Meta's own 4-bit weights another developer published 92.7%, measured with another program.
-- **It remembers what it read.** After a document of 127,000 to 132,000 tokens, Lemon Drop, Qwen and Inkling answered every question that a program can check: 26 of 26, 26 of 26 and 24 of 24.
+- **Faster than reading speed after a document of 127,000 to 132,000 tokens.** All four large models below still write 10 to 20 tokens a second on average with a long book in the context, and prose alone at 8 or more. People read about five.
+- **A 30B model in 3 and 4 bits that does as well as Meta's 4-bit weights on a coding test.** Lemon Drop solved 93.9% of HumanEval+; for Meta's own 4-bit weights another developer published 92.7%, measured with another program.
+- **It remembered what it read in our tests.** After a document of 127,000 to 132,000 tokens, Lemon Drop, Qwen and Inkling answered every question that a program can check: 26 of 26, 26 of 26 and 24 of 24.
 
 **One user, one request at a time, on 4 virtual cores of a server (Xeon with AMX) with 16 GB of memory:**
 
@@ -37,7 +37,7 @@ People read about five tokens a second. The rows were measured with different te
 ## How it works
 
 1. **The memory is the limit, so we work with it.** For every pass the processor must read all the weights that it uses. The engines compute while the weights stream in, so that little time is lost between the two.
-2. **Several words from one pass.** A small helper guesses the next words and the big model checks them all at once. Only words that the model itself would have written are kept.
+2. **Several words from one pass.** A small helper guesses the next words and the big model checks them all at once. Only words that the model itself would have written are kept (Glimmer has an option, off by default, that relaxes this for speed).
 3. **Fewer bits where they cost little.** Lemon Drop has 3 bits for about half of the weights and 4 for the rest, each matrix fitted to what the 16-bit original computes. **We trained nothing.**
 4. **A long context in small numbers.** What was read is kept in 4 or 8 bits, with kernels of its own for searching it.
 
