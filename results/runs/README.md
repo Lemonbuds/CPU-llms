@@ -9,11 +9,11 @@ Tasks in a language other than English are called `second-language`. Times are r
 | `glimmer-int4-short` | sample | 40 | 19,579 | 1,839 | 10.65 | 17 of 19 |
 | `glimmer-int4-short-first-version` | greedy | 40 | 19,859 | 1,605 | 12.37 | 17 of 19 |
 | `glimmer-int4-127k-tasks` | greedy | 40 | 18,225 | 1,791 | 10.18 | 18 of 19 |
-| `glimmer-int4-127k-questions` | greedy | 27 | 4,225 | 301 | 14.04 | 26 of 27 |
-| `glimmer-int4-127k-questions-busy-host` | greedy | 30 | 5,125 | 594 | 8.63 | 26 of 27 |
+| `glimmer-int4-127k-questions` | greedy | 27 | 4,225 | 301 | 14.04 | 26 of 26 |
+| `glimmer-int4-127k-questions-busy-host` | greedy | 30 | 5,125 | 594 | 8.63 | 26 of 26 |
 | `glimmer-int4-127k-free` | greedy | 3 | 3,600 | 440 | 8.18 |  |
 | `lemon-drop-127k-tasks` | greedy | 40 | 18,542 | 1,540 | 12.04 | 19 of 19 |
-| `lemon-drop-127k-questions` | greedy | 27 | 4,334 | 312 | 13.88 | 26 of 27 |
+| `lemon-drop-127k-questions` | greedy | 27 | 4,334 | 312 | 13.88 | 26 of 26 |
 | `lemon-drop-127k-free` | greedy | 3 | 3,314 | 376 | 8.82 |  |
 | `lemon-drop-127k-sampled` | sample | 6 | 4,254 | 482 | 8.83 |  |
 | `lemon-drop-humaneval20` | greedy | 20 | 5,932 | 324 | 18.28 |  |
@@ -28,6 +28,7 @@ Tasks in a language other than English are called `second-language`. Times are r
 - The `glimmer-` and `lemon-drop-127k-` runs are `.json` files: settings, weights in memory and from the disk, seconds of each part, then the replies. An entry of `rounds` is seconds since the start, new tokens, ms of the drafter, ms of the model.
 - [`replies.csv`](replies.csv) has all replies of all runs of one user in one table; the `humaneval20` runs are only there.
 - [`questions.csv`](questions.csv): every question of the public tests by its number, right or wrong, with the length of the reply. IFBench is counted here without the weights that turn 82.4 into 74.2.
+- One of the 27 questions about the document, `order`, has no automatic check, so its `right` is empty. We read the reply of the INT4 run by hand and found it right.
 - `bitnet.txt`: the output of the BitNet comparison, medians of 20 runs.
 - Seconds include the reading of each prompt, but not the reading of the long document, which was done once before.
 
