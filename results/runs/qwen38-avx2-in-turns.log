@@ -1,0 +1,5 @@
+The opening of a story and a program, 120 words each, short context, 4 threads, builds for haswell (AVX2 only) on a Xeon of the 5th generation. Y: the engine before the faster arithmetic, G: with it. In turns, 24 December 2026, 11:13 UTC
+bonsai_Y_avx2.so story   4.6 tok/s (415 ms a pass of 2.3, 1.92 kept, words 802fbbf2) code   7.0 tok/s (535 ms a pass of 4.2, 3.72 kept, words e0cf672f)
+bonsai_G_avx2.so story   8.3 tok/s (228 ms a pass of 2.2, 1.89 kept, words 802fbbf2) code   9.0 tok/s (347 ms a pass of 3.3, 3.13 kept, words e0cf672f)
+bonsai_Y_avx2.so story   3.9 tok/s (480 ms a pass of 2.2, 1.89 kept, words 802fbbf2) code   7.7 tok/s (482 ms a pass of 4.3, 3.72 kept, words e0cf672f)
+bonsai_G_avx2.so story   7.5 tok/s (242 ms a pass of 2.1, 1.80 kept, words 802fbbf2) code   9.9 tok/s (352 ms a pass of 3.7, 3.50 kept, words e0cf672f)
