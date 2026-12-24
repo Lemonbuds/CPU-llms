@@ -127,8 +127,8 @@ static void many(const uint16_t *w0, const uint16_t *w1, const uint16_t *x, int 
     for (int r = 0; r < rows; r += 32, x += (size_t)32 * in, y += 32 * ys) {
         const bool two = rows - r > 16; tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>();
         for (int k = 0; k < in / 32; k++) {
-            tile_load<4>(x + 32 * k, in * 2); tile_load<6>(w0 + 512 * k, 64); tile_floats<0, 4, 6>(); if (w1) { tile_load<7>(w1 + 512 * k, 64); tile_floats<1, 4, 7>(); }
-            if (two) { tile_load<5>(x + (size_t)16 * in + 32 * k, in * 2); tile_floats<2, 5, 6>(); if (w1) tile_floats<3, 5, 7>(); }
+            tile_load<4>(x + 32 * k, in * 2); tile_load<6>(w0 + 512 * k, 64); tile_floats<0, 4, 6>(); if (w1) { tile_load<7>(w1 + 512 * k, 64); tile_floats<1, 4, 7>(); } tile_free<4>();
+            if (two) { tile_load<5>(x + (size_t)16 * in + 32 * k, in * 2); tile_floats<2, 5, 6>(); tile_free<6>(); if (w1) { tile_floats<3, 5, 7>(); tile_free<7>(); } tile_free<5>(); }
         }
         _tile_stored(0, y, ys * 4); if (w1) _tile_stored(1, y + 16, ys * 4); if (two) { _tile_stored(2, y + 16 * ys, ys * 4); if (w1) _tile_stored(3, y + 16 * ys + 16, ys * 4); }
     }

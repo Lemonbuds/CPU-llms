@@ -19,6 +19,9 @@ model writes, its reasoning included.
 whose quality we did not measure, and a 2-bit copy of Meta's drafter, because the drafter itself does not fit beside them. These replies repeat the prompt, which helps both drafters, so the ratio holds for these prompts only. [Table and settings](../results/runs/).
 [2] Meta's official 4-bit file, 15.7 GB, does not fit the memory: 0.08 over 16 tokens. An earlier version of this page compared the 13.2 with 1.57, from 16 tokens without a drafter; that was not a fair test.
 
+Since these runs reading has become faster on this server in busy hours, when another customer uses the other half of a core: 512 tokens in 5.3 to 5.5 seconds instead of 6.3 to 6.9 with Qwen 3.8, 8.7 instead of 10.9 after 98,304 tokens, and 3.3 instead of 4.2 with
+Inkling, old and new in turns, with the same bits. On a quiet core and for writing the speed is the same.
+
 **Raw logs** of these runs, each reply and each pass with its time: [`results/runs`](../results/runs/), which also says for which numbers no log exists.
 
 ## Speed with about 130,000 tokens in the context, server
@@ -53,7 +56,7 @@ A conversation of 124,000 tokens: two lines replaced in 1.2 s, a chapter in 9.4 
 
 ## Other processors
 
-See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). On an M1 Max Qwen 3.8 wrote a story at 19.8 and code at 22.6 tokens/s and read at 63, beside other programs; after 131,072 tokens 9.0 and 9.4. Glimmer INT4 ran there too: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
+See [avx512-avx2.md](processors/avx512-avx2.md) and [apple.md](processors/apple.md). On an M1 Max Qwen 3.8 wrote a story at 19.8 and code at 22.6 tokens/s and read at 63, beside other programs; after 131,072 tokens 9.0 and 9.4, and with the search made for Apple's processors since then 12.6 to 15.3 and 13.5 to 14.6. Glimmer INT4 ran there too: about 14 tokens/s in code and 6 to 8 in prose with memory to spare, 1 to 3 while macOS moved memory for other programs.
 
 ## Quality
 

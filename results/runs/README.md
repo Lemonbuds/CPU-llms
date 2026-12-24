@@ -67,6 +67,10 @@ Tasks in a language other than English are called `second-language`. Times are r
 | `qwen38-m1max.log` | `checks/speed.py` on an M1 Max | story 19.8, code 22.6, reading 63 |
 | `qwen38-m1max-131k.log` | the same behind 131,072 tokens of a novel, beside other programs | story 9.0, code 9.4; reading 4,837 s |
 | `qwen38-m1max-kernels.log` | `checks/apple.cpp`: all weights of the model, made-up inputs | ms a pass with the vector units and the matrix unit |
+| `qwen38-m1max-search.log` | the search made for Apple's processors and the one before, in turns, behind 131,072 tokens | story 12.6 and 15.3 against 9.6 and 13.0, code 14.6 and 13.5 against 10.8 and 11.7, the same words. With a short context the new build was slower in both pairs, though nothing that runs there differs |
+| `qwen38-m1max-roles.log` | seven orders of the matrix unit's instructions for reading; cores that only feed the unit, for writing | reading, all weights for 512 tokens: 20.1, 10.0, 9.1 and 5.9 s with 1, 2, 4 and 8 threads, before 27.6, 13.7, 9.9 and 5.9; writing: at most 15% less time, not built in |
+| `qwen38-m1max-shared-kernel.log`, `-shared-reading.log` | each core and the matrix unit share a product | no gain; both ways were taken out again, and `checks/shared.cpp` with them |
+| `qwen38-m1max-matrix-unit.log` | single instructions of the matrix unit | `checks/apple_times.cpp` |
 | `qwen38-llama.cpp-day.log` | llama.cpp by day | 1.9 and 2.1; the usual 2-bit file 1.1 |
 
 The task `ttl-cache` ended with a time limit of its tests in every run, and counts as not solved.
@@ -83,4 +87,5 @@ The task `ttl-cache` ended with a time limit of its tests in every run, and coun
 | The faster arithmetic of 24 December, 7.7 and 8.0 against 4.5 and 5.8 with AVX2 | the first measurement, only read from the screen. The second, in `qwen38-avx2-in-turns.log`, gave 1.9 times in the story and 1.3 in code |
 | Speeds over the first 20 of HumanEval on the M1 Max, and Qwen 3.8 with thinking over all 164 (12.7) | the totals are in `speed.csv`, the length of each reply in `questions.csv`, the times of single replies are not here |
 | llama.cpp with Qwen2.5-Coder on the M1 Max, 18.7 and 17.9; BitNet's plain computation there, 28.0 | only the totals were kept |
+| Reading in busy hours on the server, 5.3 to 5.5 s for 512 tokens against 6.3 to 6.9 (Qwen), 8.7 against 10.9 after 98,304 tokens, 3.3 against 4.2 (Inkling) | only the times were kept; `checks/tiles.cpp` shows the effect on one core |
 | Reading the 127,377 tokens, 37 to 55 minutes | only the totals were kept |

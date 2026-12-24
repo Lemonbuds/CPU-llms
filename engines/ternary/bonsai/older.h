@@ -46,8 +46,21 @@ struct Hope { float all[16], size[16], less[16], low[16]; };                    
 struct OlderBatch {                                                                // what up to 16 queries need besides Batch. unit: what a step of a score is worth, slope: 16 steps in it; sink: the weights that are not in the total, relative to ref; least: the logarithm of weight times size of a slot whose odds are one, top: the same in steps; these and slope as two equal numbers of 16 bits; see: the units of the block that a query sees; norm: its length, squared; n: how many slots take part, and taken: which; sure: how many of them are looked at closely, and place: which are not
     alignas(64) int8_t q[HD / 64][16][64], own[HD / 64][16][64]; float scale[16], unit[16], sink[16], least[16], norm[16]; int32_t top[16], slope[16]; int sum[16], see[16], n[16], sure[16]; Taken taken[16][MOST + 4]; int32_t place[16][MOST];
 };
+#ifndef OWN_LOOK
+#ifdef __aarch64__
+#define OWN_LOOK 1                                                                    // look.h instead of block() below
+#else
+#define OWN_LOOK 0
+#endif
+#endif
+#if OWN_LOOK
+#include "look.h"
+#endif
 struct OlderRoom {
-    alignas(64) int8_t k[16384]; alignas(64) int32_t x[2][4][16][16]; alignas(64) int16_t kept[2][16][32], lots[TURNS * 64 + 64]; struct { uint64_t slots; int64_t query; } some[2][17]; float sums[32][16][SAMPLES + 1]; int64_t sizes[SAMPLES + 2], steps[SAMPLES + 2];
+#if OWN_LOOK
+    Looked looked;
+#endif
+    alignas(64) int8_t k[16384]; alignas(64) int32_t x[2][4][16][16]; alignas(64) int16_t kept[2][16][32], lots[TURNS * 64 + 64]; struct Some { uint64_t slots; int64_t query; } some[2][17]; float sums[32][16][SAMPLES + 1]; int64_t sizes[SAMPLES + 2], steps[SAMPLES + 2];
     // The number of a slot, as the logarithm of 1 / number in steps: multiples of the golden section, whose fractions are spread evenly wherever one starts. The 64 slots of a unit take
     // 64 in a row, in the order in which scores leave the registers. start: from where on, one of 4,096 places, as good as drawn for every unit of every head, in whole numbers and so the same on every processor.
     OlderRoom() { for (int s = 0; s < TURNS * 64 + 64; s++) { const double x = (s + .5) * 0.6180339887498949; lots[s] = (int16_t)std::min(32767., round(-FINE * log2(std::max(x - floor(x), 1e-5)))); } }
@@ -134,61 +147,67 @@ static void settle(const Older &c, Batch &B, OlderBatch &F, const float *less, i
         for (int d = 0; d < HD / 16; d++) _mm512_storeu_ps(out + 16 * d, to[d]); next.part((4 * n + some) * pace);
     }
 }
-#define STEP(C, A, B, p) _tile_loadd(B, p, 64); _tile_dpbssd(C, A, B)
-#define FOUR(A, a, p0, p1, p2, p3) _tile_loadd(A, a, 64); STEP(0, A, 6, p0); STEP(1, A, 7, p1); STEP(2, A, 6, p2); STEP(3, A, 7, p3)
-#define ZERO BAR; _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3)
-#define STORE(a, b, c, d) BAR; _tile_stored(0, a, 64); _tile_stored(1, b, 64); _tile_stored(2, c, 64); _tile_stored(3, d, 64); BAR
+#define FOUR(A, a, p0, p1, p2, p3, REST) tile_load<A>(a, 64); STEP(0, A, 6, p0, REST); STEP(1, A, 7, p1, REST); STEP(2, A, 6, p2, REST); STEP(3, A, 7, p3, REST); tile_free<A>()
+#define STEP(C, A, B, p, REST) tile_load<B>(p, 64); REST; tile_signed<C, A, B>(); tile_free<B>(); REST
+#define ZERO BAR; tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>()
+#define STORE(a, b, c, d) BAR; tile_out<0>(a); tile_out<1>(b); tile_out<2>(c); tile_out<3>(d); BAR
 AI void open_keys(const uint8_t *p, int8_t *to) { for (int l = 0; l < TILE; l += 64) _mm512_store_si512(to + l, sixteen(_mm512_load_si512(p + l))); }
-// Which slots of a block take part. Tile products are slow, but they leave the rest of the core free. So everything else is done in small pieces between them: while the scores of some queries are computed, those of the ones before are compared with
-// the numbers of the slots (rows), and the next keys are unpacked. Two batches at a time, whose four sums need no more loads than products; an odd one alone.
+#if !OWN_LOOK
+// Which slots of a block take part. Tile products are slow, but they leave the rest of the core free. So while the scores of some queries are computed, those of the ones before are compared with the numbers of the slots, one after each instruction
+// for tiles, which are faster with something between them (src/tiles.h). After every four or eight products the next keys are unpacked, and `share` fours of lines are asked for. A batch alone with a whole unit, or two, whose four sums need no more
+// loads than products, with half of one; then of an odd number the last has nobody beside it.
 static void block(OlderRoom &Z, const Older &c, Batch *b, OlderBatch *f, int count, int from, Ahead &next, int share) {
-    enum { PARTS = HD / 64 }; const bool ahead = count <= 2; const Older::Side *side = c.side + from; const int group = from % STRETCH; int8_t *const K = Z.k; int32_t (*const X)[4][16][16] = Z.x;
-    struct { int unit, batch, half; } wait = {0, -1, 0}; int any[2] = {0, 0};      // the scores that nobody has looked at yet: of both halves of the unit's slots, for one batch (2), or of one half, for two batches; any: how many queries of a batch take slots of the unit (Z.some: which)
-    const auto rows = [&](int second, int half, int a, int z) __attribute__((always_inline)) {      // queries [a, z) of a batch
-        const int u = wait.unit; OlderBatch &F = f[wait.batch + second]; z = std::min(z, b[wait.batch + second].nq); if (a >= z) return; const int32_t (*x)[16][16] = X[second]; const int16_t *k = side[u].k, *size = side[u].size, *lot = Z.lots + OlderRoom::start(c.turn, from + u); int16_t (*kept)[32] = Z.kept[second]; const int *see = F.see, *tops = F.top, *slopes = F.slope;
-        // below zero where a slot takes part: its score, the size of its value and what its number adds to them are more than `top`
-        const auto over = [](const int32_t *x0, const int32_t *x1, __m512i k, __m512i lot, __m512i top, __m512i slope) __attribute__((always_inline)) { return _mm512_subs_epi16(_mm512_subs_epi16(top, _mm512_mulhrs_epi16(_mm512_packs_epi32(_mm512_srai_epi32(_mm512_load_si512(x0), 4), _mm512_srai_epi32(_mm512_load_si512(x1), 4)), k)), _mm512_mulhrs_epi16(lot, slope)); };
-        const __m512i k0 = _mm512_load_si512(k), n0 = _mm512_adds_epi16(_mm512_loadu_si512(lot), _mm512_load_si512(size)), k1 = _mm512_load_si512(k + 32), n1 = _mm512_adds_epi16(_mm512_loadu_si512(lot + 32), _mm512_load_si512(size + 32));
-        if (!half) { for (int r = a; r < z; r++) _mm512_store_si512(kept[r], over(x[0][r], x[1][r], k0, n0, _mm512_set1_epi32(tops[r]), _mm512_set1_epi32(slopes[r]))); return; }
-        auto *some = Z.some[second] + any[second]; for (int r = a; r < z; r++) {
-            if (!(see[r] >> u & 1)) continue; const __m512i top = _mm512_set1_epi32(tops[r]), slope = _mm512_set1_epi32(slopes[r]);
-            const uint64_t m = _mm512_movepi8_mask(_mm512_packs_epi16(half == 2 ? over(x[0][r], x[1][r], k0, n0, top, slope) : _mm512_load_si512(kept[r]), over(x[2][r], x[3][r], k1, n1, top, slope))); *some = {m, r}, some += m != 0;
-        }
-        any[second] = (int)(some - Z.some[second]);
+    typedef OlderRoom::Some Some; const bool ahead = count <= 2; const Older::Side *side = c.side + from; const int group = from % STRETCH; int8_t *const K = Z.k; int32_t (*const X)[4][16][16] = Z.x;
+    int unit = 0, batch = -1;                                                      // the scores that nobody has looked at yet, X: of a unit's slots for `batch`, or of half of them for it and the next one
+    struct Slots { __m512i k, n; }; const auto slots = [&](int u, int half) __attribute__((always_inline)) { return Slots{_mm512_load_si512(side[u].k + 32 * half), _mm512_adds_epi16(_mm512_loadu_si512(Z.lots + OlderRoom::start(c.turn, from + u) + 32 * half), _mm512_load_si512(side[u].size + 32 * half))}; };
+    // below zero where a slot takes part: its score, the size of its value and what its number adds to them are more than `top`
+    const auto over = [](const OlderBatch &F, int r, const int32_t (*x)[16][16], const Slots &S) __attribute__((always_inline)) { return _mm512_subs_epi16(_mm512_subs_epi16(_mm512_set1_epi32(F.top[r]), _mm512_mulhrs_epi16(_mm512_packs_epi32(_mm512_srai_epi32(_mm512_load_si512(x[0][r]), 4), _mm512_srai_epi32(_mm512_load_si512(x[1][r]), 4)), S.k)), _mm512_mulhrs_epi16(S.n, _mm512_set1_epi32(F.slope[r]))); };
+    const auto note = [](const OlderBatch &F, int u, int r, __m512i y0, __m512i y1, Some *&end) __attribute__((always_inline)) { const uint64_t m = _mm512_movepi8_mask(_mm512_packs_epi16(y0, y1)) & -(uint64_t)(F.see[r] >> u & 1); *end = {m, r}, end += m != 0; };      // Z.some, up to end: the queries that take slots of the unit
+    const auto collect = [&](int s, const Some *end) {                             // when all queries of a batch have looked at a unit: notes the slots that take part, and asks for the upper halves of their values
+        OlderBatch &F = f[batch + s]; const int32_t (*x)[16][16] = X[s]; const int at = (group + unit) * 64; uint64_t all = 0; for (const Some *i = Z.some[s]; i < end; i++) { uint64_t m = i->slots; const int r = (int)i->query; all |= m; Taken *t = F.taken[r] + F.n[r]; do { const int p = __builtin_ctzll(m); *t++ = {x[p >> 2 & 3][r][p / 16 * 4 + p % 4], at + p}; m &= m - 1; } while (m); F.n[r] = (int)(t - F.taken[r]); }
+        const Older::Slot *slots = c.slot + (size_t)(from + unit) * 64; for (; all; all &= all - 1) { const char *s = (const char *)(slots + __builtin_ctzll(all)); for (int l = 0; l < HD / 2; l += 64) _mm_prefetch(s + l, _MM_HINT_T1); }
     };
-    const auto collect = [&](int second) {                                         // when all queries of a batch have looked at a unit: notes the slots that take part, and asks for the upper halves of their values
-        OlderBatch &F = f[wait.batch + second]; const int32_t (*x)[16][16] = X[second]; const int unit = (group + wait.unit) * 64; uint64_t all = 0; for (int i = 0; i < any[second]; i++) { uint64_t m = Z.some[second][i].slots; const int r = (int)Z.some[second][i].query; all |= m; Taken *t = F.taken[r] + F.n[r]; do { const int p = __builtin_ctzll(m); *t++ = {x[p >> 2 & 3][r][p / 16 * 4 + p % 4], unit + p}; m &= m - 1; } while (m); F.n[r] = (int)(t - F.taken[r]); }
-        const Older::Slot *slots = c.slot + (size_t)(from + wait.unit) * 64; for (; all; all &= all - 1) { const char *s = (const char *)(slots + __builtin_ctzll(all)); for (int l = 0; l < HD / 2; l += 64) _mm_prefetch(s + l, _MM_HINT_T1); } any[second] = 0;
-    };
-    const auto some = [&](int part) __attribute__((always_inline)) { enum { N = 32 / PARTS }; if (wait.batch < 0) return; if (wait.half == 2) rows(0, 2, part * N / 2, (part + 1) * N / 2); else rows(part * N / 16, wait.half, part * N % 16, part * N % 16 + N); if (part == PARTS - 1) { if (wait.half) collect(0); if (wait.half == 1) collect(1); wait.batch = -1; } };      // the work that waits is done in PARTS parts, one after every four products
-    const auto own = [&](int u) __attribute__((always_inline)) { return WIDE == 1 && count == 1 ? K + u % 2 * 8192 : K; }; const auto at = [&](int u) __attribute__((always_inline)) { return (const int8_t *)c.high + (size_t)(from + u) * HALF; };
+    const auto at = [&](int u) __attribute__((always_inline)) { return (const int8_t *)c.high + (ptrdiff_t)(from + u) * HALF; }; const auto own = [&](int u) __attribute__((always_inline)) { return WIDE == 1 && count == 1 ? K + u % 2 * 8192 : K; };
     const auto keys = [&](int u, int tile) __attribute__((always_inline)) {        // tile 16 slots x WIDE: dimensions 64 (tile % WIDE) and the 63 after it, with those HD / 2 further
         open_keys((const uint8_t *)at(u) + tile * TILE, own(u) + tile * TILE); const int there = u * HALF + (tile + 4) * TILE; if (!ahead || FETCH_ITSELF || (there >= BLOCK && from < SPAN)) return;      // and the lines 4 KB further come into the first cache: a millisecond less for a pass of one position, nothing for one of many
-        const char *p = there < BLOCK ? (const char *)at(0) + there : (const char *)at(-SPAN) + there - BLOCK; for (int l = 0; l < TILE; l += 64) _mm_prefetch(p + l, _MM_HINT_T0);
+        const char *p = (const char *)(there < BLOCK ? at(0) + there : at(-SPAN) + there - BLOCK); for (int l = 0; l < TILE; l += 64) _mm_prefetch(p + l, _MM_HINT_T0);
     };
+
+    struct Two { const OlderBatch *f[2]; int nq[2], unit; Slots S; Some *end[2]; }; const auto waiting = [&](int half) __attribute__((always_inline)) { const int i = std::max(batch, 0), j = std::min(i + 1, count - 1); return Two{{f + i, f + j}, {batch < 0 ? 0 : b[i].nq, batch < 0 || j == i ? 0 : b[j].nq}, unit, slots(unit, half), {Z.some[0], Z.some[1]}}; };
+    const auto look = [&](Two &W, int q, auto half) __attribute__((always_inline)) {      // query q of the 32 of two batches at half of a unit
+        const int s = q / 16, r = q % 16; if (r >= W.nq[s]) return; const __m512i y = over(*W.f[s], r, X[s] + 2 * half, W.S); if (half) note(*W.f[s], W.unit, r, _mm512_load_si512(Z.kept[s][r]), y, W.end[s]); else _mm512_store_si512(Z.kept[s][r], y); };
+    const auto both = [&](int u, int i, auto half) __attribute__((always_inline)) {
+        constexpr std::integral_constant<int, 1 - half> other; Two W = waiting(other); const OlderBatch &A = f[i], &B = f[std::min(i + 1, count - 1)]; ZERO;
+#pragma GCC unroll 4
+        for (int d = 0; d < 2 * WIDE; d++) {
+            int q = d * 16 / WIDE; const auto some = [&]() __attribute__((always_inline)) { look(W, q++, other); if (WIDE == 1) look(W, q++, other); };
+            const int8_t *k = (d < WIDE ? K : at(u)) + (half * 2 * WIDE + d % WIDE) * TILE; BAR; tile_stream<4>(A.q[d]); some(); tile_load<6>(k, 64); some(); tile_signed<0, 4, 6>(); some(); tile_load<7>(k + WIDE * TILE, 64); some(); tile_signed<1, 4, 7>(); tile_free<4>(); some();
+            tile_stream<5>(B.q[d]); some(); tile_signed<2, 5, 6>(); tile_free<6>(); some(); tile_signed<3, 5, 7>(); tile_free<7>(); tile_free<5>(); some(); BAR; if (ahead && u + half < SPAN) keys(u + half, other * 2 * WIDE + d); next.more(share);
+        }
+        if (!half) collect(0, W.end[0]), collect(1, W.end[1]); STORE(X[0][2 * half], X[0][2 * half + 1], X[1][2 * half], X[1][2 * half + 1]); unit = u, batch = i;
+    };
+    int who[16]; if (count == 1) { for (int &r : who) r = 16; for (int r = 0; r < b[0].nq; r++) who[r * 16 / b[0].nq] = r; }      // the queries of a batch alone, evenly spread
+    struct One { int unit; Slots S[2]; __m512i y; Some *end; }; const auto left = [&]() __attribute__((always_inline)) { return One{unit, {slots(unit, 0), slots(unit, 1)}, _mm512_setzero_si512(), Z.some[0]}; };
+    const auto look_alone = [&](One &W, int j) __attribute__((always_inline)) { const int r = who[j / 2]; if (r == 16) return; const __m512i y = over(f[0], r, X[0] + j % 2 * 2, W.S[j % 2]); if (j % 2) note(f[0], W.unit, r, W.y, y, W.end); else W.y = y; };
+    const auto alone = [&](int u) __attribute__((always_inline)) {
+        One W = left(); ZERO;
+#pragma GCC unroll 4
+        for (int d = 0; d < 2 * WIDE; d++) {                                       // both numbers of a tile's bytes one after the other: then its place is free for the next ones
+            enum { G = WIDE * TILE }; int j = d * 16 / WIDE; const auto some = [&]() __attribute__((always_inline)) { if (batch < 0) return; look_alone(W, j++); if (WIDE == 1) look_alone(W, j++); };
+            const int e = d / 2, there = u + (e + 1) / WIDE; const int8_t *k = (d % 2 ? at(u) : own(u)) + e * TILE; const auto *q = f[0].q[d % 2 * WIDE + e]; BAR; if (d % 2) { FOUR(5, q, k, k + G, k + 2 * G, k + 3 * G, some()); } else { FOUR(4, q, k, k + G, k + 2 * G, k + 3 * G, some()); } BAR;
+            next.more(share); if (there < SPAN) for (int t = 0; t < 2; t++) keys(there, (d % 2 * 2 + t) * WIDE + (e + 1) % WIDE); next.more(share);
+        }
+        if (batch >= 0) collect(0, W.end); STORE(X[0][0], X[0][1], X[0][2], X[0][3]); unit = u, batch = 0;
+    };
+    constexpr std::integral_constant<int, 0> lower; constexpr std::integral_constant<int, 1> upper;
     if (ahead) for (int k = 0; k < 4; k++) keys(0, count == 1 ? k * WIDE : k % (2 * WIDE));
     for (int u = 0; u < SPAN; u++) {
-        if (!ahead) for (int k = 0; k < 4 * WIDE; k++) keys(u, k);
-        for (int i = 0; i < count; i += 2) {
-            if (i + 1 < count) for (int half = 0; half < 2; half++) {
-                ZERO;
-                for (int d = 0; d < 2 * WIDE; d++) {
-                    const int8_t *k = (d < WIDE ? K : at(u)) + (half * 2 * WIDE + d % WIDE) * TILE; BAR; _tile_stream_loadd(4, f[i].q[d], 64); STEP(0, 4, 6, k); STEP(1, 4, 7, k + WIDE * TILE); _tile_stream_loadd(5, f[i + 1].q[d], 64); _tile_dpbssd(2, 5, 6); _tile_dpbssd(3, 5, 7); BAR;
-                    some(d); if (ahead && u + half < SPAN) keys(u + half, (1 - half) * 2 * WIDE + d); next.more(share);
-                }
-                STORE(X[0][2 * half], X[0][2 * half + 1], X[1][2 * half], X[1][2 * half + 1]); wait = {u, i, half};
-            } else {
-                ZERO;
-                for (int d = 0; d < 2 * WIDE; d++) {                               // both numbers of a tile's bytes one after the other: then its place is free for the next ones
-                    enum { G = WIDE * TILE }; const int e = d / 2; const int8_t *k = (d % 2 ? at(u) : own(u)) + e * TILE; BAR; if (d % 2) { FOUR(5, f[i].q[WIDE + e], k, k + G, k + 2 * G, k + 3 * G); } else { FOUR(4, f[i].q[e], k, k + G, k + 2 * G, k + 3 * G); } BAR;
-                    some(d); next.more(share); if (ahead && u + (e + 1) / WIDE < SPAN) for (int k = 0; k < 2; k++) keys(u + (e + 1) / WIDE, (d % 2 * 2 + k) * WIDE + (e + 1) % WIDE); next.more(share);
-                }
-                STORE(X[0][0], X[0][1], X[0][2], X[0][3]); wait = {u, i, 2};
-            }
-        }
+        if (count == 1) { alone(u); continue; } if (!ahead) for (int k = 0; k < 4 * WIDE; k++) keys(u, k);
+        for (int i = 0; i < count; i += 2) both(u, i, lower), both(u, i, upper);
     }
-    for (int part = 0; part < PARTS; part++) some(part);
+    if (count == 1) { One W = left(); for (int j = 0; j < 32; j++) look_alone(W, j); collect(0, W.end); } else { Two W = waiting(1); for (int q = 0; q < 32; q++) look(W, q, upper); collect(0, W.end[0]), collect(1, W.end[1]); }
 }
+#endif
 
 // What can be guessed of the older slots (Hope) from the first unit and the one in the middle of every EVERY. For the sum of the weights those with the largest sums, one in eight, are left out, because a single slot can weigh as much as all
 // others. Each query's guess depends only on the units that it sees. begun, with the newest slots in the total.
@@ -200,7 +219,7 @@ static void foresee(OlderRoom &Z, const Older &c, const Batch *b, OlderBatch *f,
         int64_t size = 0, step = 0; for (int j = 0; j < 64; j++) size += S.size[j], step += (int64_t)S.ks[j] * S.ks[j]; Z.sizes[n + 1] = Z.sizes[n] + size, Z.steps[n + 1] = Z.steps[n] + step;
         __m512 scale[4]; for (int s = 0; s < 4; s++) { const __m512i x = _mm512_load_si512(S.k + s / 2 * 32); scale[s] = _mm512_cvtepi32_ps(_mm512_srai_epi32(s % 2 ? _mm512_unpackhi_epi16(x, x) : _mm512_unpacklo_epi16(x, x), 16)); }
         for (int i = 0; i < count; i++) {
-            ZERO; enum { G = WIDE * TILE }; for (int d = 0; d < 2 * WIDE; d++) { const int8_t *k = (d < WIDE ? Z.k : (const int8_t *)c.high + (size_t)u * HALF) + d % WIDE * TILE; if (d % 2) { FOUR(5, f[i].q[d], k, k + G, k + 2 * G, k + 3 * G); } else { FOUR(4, f[i].q[d], k, k + G, k + 2 * G, k + 3 * G); } }
+            ZERO; enum { G = WIDE * TILE }; for (int d = 0; d < 2 * WIDE; d++) { const int8_t *k = (d < WIDE ? Z.k : (const int8_t *)c.high + (size_t)u * HALF) + d % WIDE * TILE; if (d % 2) { FOUR(5, f[i].q[d], k, k + G, k + 2 * G, k + 3 * G, ); } else { FOUR(4, f[i].q[d], k, k + G, k + 2 * G, k + 3 * G, ); } }
             STORE(Z.x[0][0], Z.x[0][1], Z.x[0][2], Z.x[0][3]);
             for (int r = 0; r < b[i].nq; r++) {
                 if (u >= b[i].start[r] / 64) continue; const __m512 unit = _mm512_set1_ps(f[i].unit[r] / (16 * 32768)), ref = _mm512_set1_ps(b[i].ref[r]); __m512 sum = _mm512_setzero_ps();
@@ -220,21 +239,25 @@ static void foresee(OlderRoom &Z, const Older &c, const Batch *b, OlderBatch *f,
 // STRETCH. lots: into how many parts the weight of a query is cut, one slot for each. before: weights that are not in the total. The blocks go from the newest to
 // the oldest. Lines are asked for two blocks ahead; numbers are unpacked into a place in the first cache shortly before their use.
 static void sample(OlderRoom &Z, const Older &c, Batch *b, OlderBatch *f, int count, float lots, const Hope *hope, int low = 0, int high = 1 << 30, const float (*before)[16] = 0) {
-    int last = 0; for (int i = 0; i < count; i++) { for (int r = 0; r < b[i].nq; r++) last = std::max(last, b[i].start[r] / 64); begin(f[i], b[i], c, before ? before[i] : 0); } last = std::min(last, high); if (last <= low) return; if (count <= 2) tile_rows(b[0].nq, b[count - 1].nq); bool fresh = true; float owed = .5f; Ahead next = {c, (last - 1) / SPAN * SPAN, 0}; float known[32][16]; for (int i = 0; i < count; i++) memcpy(known[i], b[i].ref, sizeof known[i]);
+    int last = 0; for (int i = 0; i < count; i++) { for (int r = 0; r < b[i].nq; r++) last = std::max(last, b[i].start[r] / 64); begin(f[i], b[i], c, before ? before[i] : 0); } last = std::min(last, high); if (last <= low) return; float known[32][16]; for (int i = 0; i < count; i++) memcpy(known[i], b[i].ref, sizeof known[i]);
+    // What a slot has to reach to take part: from the weight of all slots as far as it is known, or as it was guessed if that is more. Its logarithm is taken by a straight line between powers of two
+    const auto aim = [&](int i) {
+        OlderBatch &F = f[i]; const Batch &B = b[i]; const auto log = [](__m512 x) { return _mm512_sub_ps(_mm512_add_ps(_mm512_getexp_ps(x), _mm512_getmant_ps(x, _MM_MANT_NORM_1_2, _MM_MANT_SIGN_zero)), _mm512_set1_ps(1)); }; const __m512 unit = _mm512_loadu_ps(F.unit), own = _mm512_add_ps(_mm512_loadu_ps(B.ref), log(_mm512_add_ps(_mm512_loadu_ps(B.total), _mm512_loadu_ps(F.sink))));
+        const __m512 all = _mm512_max_ps(own, _mm512_add_ps(_mm512_loadu_ps(known[i]), log(_mm512_loadu_ps(hope[i].all)))), y = _mm512_add_ps(_mm512_loadu_ps(hope[i].size), _mm512_sub_ps(all, _mm512_set1_ps(log2f(lots))));
+        const __m512i top = _mm512_max_epi32(_mm512_min_epi32(_mm512_cvtps_epi32(_mm512_div_ps(y, unit)), _mm512_set1_epi32(32767)), _mm512_set1_epi32(-32768));
+        _mm512_storeu_ps(F.least, _mm512_mul_ps(_mm512_add_ps(_mm512_cvtepi32_ps(top), _mm512_loadu_ps(hope[i].low)), unit)); _mm512_storeu_si512(F.top, _mm512_or_si512(_mm512_and_si512(top, _mm512_set1_epi32(65535)), _mm512_slli_epi32(top, 16)));
+    };
+#if OWN_LOOK
+    Ahead none = {c, 0, 0}; for (int from = (last - 1) / STRETCH * STRETCH; from >= low; from -= STRETCH) { for (int i = 0; i < count; i++) aim(i); look(Z, c, b, f, count, from, std::min(last - from, (int)STRETCH)); for (int i = 0; i < count; i++) settle(c, b[i], f[i], hope[i].less, from, none, 0); }
+#else
+    if (count <= 2) tile_rows(b[0].nq, b[count - 1].nq); bool fresh = true; float owed = .5f; Ahead next = {c, (last - 1) / SPAN * SPAN, 0};
     for (int from = next.from; from >= low; from -= SPAN) {
-        next.to = std::max(low, from - 2 * SPAN);
-        for (int i = 0; i < count; i++) {
-            OlderBatch &F = f[i]; const Batch &B = b[i]; for (int r = 0; r < B.nq; r++) F.see[r] = (1 << std::max(0, std::min((int)SPAN, B.start[r] / 64 - from))) - 1; if (!fresh) continue;
-            // the weight of all slots as far as it is known, or as it was guessed if that is more; its logarithm by a straight line between powers of two
-            const auto log = [](__m512 x) { return _mm512_sub_ps(_mm512_add_ps(_mm512_getexp_ps(x), _mm512_getmant_ps(x, _MM_MANT_NORM_1_2, _MM_MANT_SIGN_zero)), _mm512_set1_ps(1)); }; const __m512 unit = _mm512_loadu_ps(F.unit), own = _mm512_add_ps(_mm512_loadu_ps(B.ref), log(_mm512_add_ps(_mm512_loadu_ps(B.total), _mm512_loadu_ps(F.sink))));
-            const __m512 all = _mm512_max_ps(own, _mm512_add_ps(_mm512_loadu_ps(known[i]), log(_mm512_loadu_ps(hope[i].all)))), y = _mm512_add_ps(_mm512_loadu_ps(hope[i].size), _mm512_sub_ps(all, _mm512_set1_ps(log2f(lots))));
-            const __m512i top = _mm512_max_epi32(_mm512_min_epi32(_mm512_cvtps_epi32(_mm512_div_ps(y, unit)), _mm512_set1_epi32(32767)), _mm512_set1_epi32(-32768));
-            _mm512_storeu_ps(F.least, _mm512_mul_ps(_mm512_add_ps(_mm512_cvtepi32_ps(top), _mm512_loadu_ps(hope[i].low)), unit)); _mm512_storeu_si512(F.top, _mm512_or_si512(_mm512_and_si512(top, _mm512_set1_epi32(65535)), _mm512_slli_epi32(top, 16)));
-        }
+        next.to = std::max(low, from - 2 * SPAN); for (int i = 0; i < count; i++) { for (int r = 0; r < b[i].nq; r++) f[i].see[r] = (1 << std::max(0, std::min((int)SPAN, b[i].start[r] / 64 - from))) - 1; if (fresh) aim(i); }
         owed += .95f * (LINES / 4) / (SPAN * HD / 32 * ((count + 1) / 2)); const int share = (int)owed; owed -= share; block(Z, c, b, f, count, from, next, share);      // the same number after every step of a block, so that nothing has to be guessed
         if ((fresh = from % STRETCH == 0)) { const int fours = next.all(); for (int i = 0; i < count; i++) settle(c, b[i], f[i], hope[i].less, from, next, fours / count); next.more(fours); }
     }
     tile_rows(16, 16);
+#endif
 }
 #undef STEP
 #undef FOUR

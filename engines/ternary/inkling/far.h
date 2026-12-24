@@ -97,10 +97,11 @@ static void heavy(const Far &c, Batch &B, FarBatch &F) {
         for (int d = 0; d < HD / 16; d++) _mm512_storeu_ps(o + 16 * d, s[d]);
     }
 }
-#define STEP(C, A, B, p, KINDS) _tile_loadd(B, p, 64); _tile_dpb##KINDS##d(C, A, B)
-#define FOUR(A, a, p0, p1, p2, p3, KINDS) _tile_loadd(A, a, 64); STEP(0, A, 6, p0, KINDS); STEP(1, A, 7, p1, KINDS); STEP(2, A, 6, p2, KINDS); STEP(3, A, 7, p3, KINDS)
-#define ZERO BAR; _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3)
-#define STORE(a, b, c, d) BAR; _tile_stored(0, a, 64); _tile_stored(1, b, 64); _tile_stored(2, c, 64); _tile_stored(3, d, 64); BAR
+#define STEP(C, A, B, p, KIND) tile_load<B>(p, 64); tile_##KIND<C, A, B>()
+#define FOUR(A, a, p0, p1, p2, p3, KIND) tile_load<A>(a, 64); STEP(0, A, 6, p0, KIND); tile_free<6>(); STEP(1, A, 7, p1, KIND); tile_free<7>(); STEP(2, A, 6, p2, KIND); tile_free<6>(); STEP(3, A, 7, p3, KIND); tile_free<7>(); tile_free<A>()
+#define PAIR(a, b, p0, p1, KIND) tile_stream<4>(a); STEP(0, 4, 6, p0, KIND); STEP(1, 4, 7, p1, KIND); tile_free<4>(); tile_stream<5>(b); tile_##KIND<2, 5, 6>(); tile_free<6>(); tile_##KIND<3, 5, 7>(); tile_free<7>(); tile_free<5>()
+#define ZERO BAR; tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>()
+#define STORE(a, b, c, d) BAR; tile_out<0>(a); tile_out<1>(b); tile_out<2>(c); tile_out<3>(d); BAR
 enum { BLOCK = SPAN * 2 * HALF, SIDES = SPAN * sizeof(Far::Side), WIDE = HD / 128, TILE = 1024 };      // WIDE: tiles of keys for half of the dimensions of 16 slots; TILE: bytes of a tile
 AI const uint8_t *key_tile(const Far &c, int unit, int tile) { return c.high + Far::keys(unit) + tile * TILE; }            // tile 16 slots x WIDE: dimensions 64 (tile % WIDE) and the 63 after it, with those HD / 2 further
 AI const uint8_t *value_tile(const Far &c, int unit, int tile) { return c.high + Far::values(unit) + tile * TILE; }        // dimensions 16 tile and the 15 after it, with those HD / 2 further
@@ -139,14 +140,14 @@ static void block(FarRoom &Z, const Far &c, Batch *b, FarBatch *f, int count, in
             if (i + 1 < count) for (int half = 0; half < 2; half++) {
                 ZERO;
                 for (int d = 0; d < 2 * WIDE; d++) {
-                    const int8_t *k = K + (d / WIDE * 4 * WIDE + half * 2 * WIDE + d % WIDE) * TILE; BAR; _tile_stream_loadd(4, f[i].q[d], 64); STEP(0, 4, 6, k, ss); STEP(1, 4, 7, k + WIDE * TILE, ss); _tile_stream_loadd(5, f[i + 1].q[d], 64); _tile_dpbssd(2, 5, 6); _tile_dpbssd(3, 5, 7); BAR;
+                    const int8_t *k = K + (d / WIDE * 4 * WIDE + half * 2 * WIDE + d % WIDE) * TILE; BAR; PAIR(f[i].q[d], f[i + 1].q[d], k, k + WIDE * TILE, signed); BAR;
                     some(d); if (ahead && u + half < SPAN) keys(u + half, (1 - half) * 2 * WIDE + d); next.more(share);
                 }
                 STORE(X[0][2 * half], X[0][2 * half + 1], X[1][2 * half], X[1][2 * half + 1]); wait = {u, i, half};
             } else {
                 ZERO;
                 for (int d = 0; d < 2 * WIDE; d++) {                               // both numbers of a tile's bytes one after the other: then its place is free for the next ones
-                    enum { G = WIDE * TILE }; const int e = d / 2; const int8_t *k = own(u) + (d % 2 * 4 * WIDE + e) * TILE; BAR; if (d % 2) { FOUR(5, f[i].q[WIDE + e], k, k + G, k + 2 * G, k + 3 * G, ss); } else { FOUR(4, f[i].q[e], k, k + G, k + 2 * G, k + 3 * G, ss); } BAR;
+                    enum { G = WIDE * TILE }; const int e = d / 2; const int8_t *k = own(u) + (d % 2 * 4 * WIDE + e) * TILE; BAR; if (d % 2) { FOUR(5, f[i].q[WIDE + e], k, k + G, k + 2 * G, k + 3 * G, signed); } else { FOUR(4, f[i].q[e], k, k + G, k + 2 * G, k + 3 * G, signed); } BAR;
                     some(d); if (ahead && u + (e + 1) / WIDE < SPAN) for (int k = 0; k < 2; k++) keys(u + (e + 1) / WIDE, (d % 2 * 2 + k) * WIDE + (e + 1) % WIDE); next.more(2 * share);
                 }
                 STORE(X[0][0], X[0][1], X[0][2], X[0][3]); wait = {u, i, 2};
@@ -172,7 +173,7 @@ static void block(FarRoom &Z, const Far &c, Batch *b, FarBatch *f, int count, in
         for (int at = 0; at < HD / 32; at += 2) {
             ZERO;
             for (int u = 0; u < SPAN; u++) {
-                const int8_t *v = V + u % 4 * 2 * TILE; const uint8_t *y = value_tile(c, from + u, at); BAR; if (u % 2) { FOUR(5, f[0].w[u], v, v + TILE, y, y + TILE, us); } else { FOUR(4, f[0].w[u], v, v + TILE, y, y + TILE, us); } BAR;
+                const int8_t *v = V + u % 4 * 2 * TILE; const uint8_t *y = value_tile(c, from + u, at); BAR; if (u % 2) { FOUR(5, f[0].w[u], v, v + TILE, y, y + TILE, whole); } else { FOUR(4, f[0].w[u], v, v + TILE, y, y + TILE, whole); } BAR;
                 put(u, 8); const int then = (u + 2) % SPAN, later = at + (u + 2) / SPAN * 2; for (int d = 0; d < 2; d++) values(then, later + d, V + (then % 4 * 2 + d) * TILE); next.more(2 * share);
             }
             STORE(SUM[0], SUM[1], SUM[2], SUM[3]); sums = {0, 0, at};
@@ -184,9 +185,9 @@ static void block(FarRoom &Z, const Far &c, Batch *b, FarBatch *f, int count, in
             for (int i = 0; i < count; i += 2) {
                 ZERO;
                 if (i + 1 < count) for (int u = 0; u < SPAN; u++) {
-                    BAR; _tile_stream_loadd(4, f[i].w[u], 64); STEP(0, 4, 6, V + (ahead ? u % 4 : u) * TILE, us); STEP(1, 4, 7, value_tile(c, from + u, at), us); _tile_stream_loadd(5, f[i + 1].w[u], 64); _tile_dpbusd(2, 5, 6); _tile_dpbusd(3, 5, 7); BAR; put(u, 8);
+                    BAR; PAIR(f[i].w[u], f[i + 1].w[u], V + (ahead ? u % 4 : u) * TILE, value_tile(c, from + u, at), whole); BAR; put(u, 8);
                     if (ahead) { const int then = (u + 2) % SPAN; values(then, at + (u + 2) / SPAN, V + then % 4 * TILE); } next.more(share);
-                } else for (int u = 0; u < SPAN; u += 2) { BAR; _tile_stream_loadd(4, f[i].w[u], 64); STEP(0, 4, 6, V + u * TILE, us); STEP(1, 4, 7, value_tile(c, from + u, at), us); _tile_loadd(5, f[i].w[u + 1], 64); STEP(2, 5, 6, V + (u + 1) * TILE, us); STEP(3, 5, 7, value_tile(c, from + u + 1, at), us); BAR; put(u / 2, 4); next.more(share); }
+                } else for (int u = 0; u < SPAN; u += 2) { BAR; tile_stream<4>(f[i].w[u]); STEP(0, 4, 6, V + u * TILE, whole); STEP(1, 4, 7, value_tile(c, from + u, at), whole); tile_free<4>(); tile_load<5>(f[i].w[u + 1], 64); STEP(2, 5, 6, V + (u + 1) * TILE, whole); STEP(3, 5, 7, value_tile(c, from + u + 1, at), whole); BAR; put(u / 2, 4); next.more(share); }
                 STORE(SUM[0], SUM[1], SUM[2], SUM[3]); sums = {i, i + 1 < count ? 1 : 2, at};
             }
         }
@@ -195,6 +196,7 @@ static void block(FarRoom &Z, const Far &c, Batch *b, FarBatch *f, int count, in
 }
 #undef STEP
 #undef FOUR
+#undef PAIR
 #undef ZERO
 #undef STORE
 

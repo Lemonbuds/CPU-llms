@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 WORDS = 248320
 P, I, F = ctypes.c_void_p, ctypes.c_int, ctypes.c_float
-PARTS = "words norms products+rates wait attention wait2 delta wait3 rotate out wait4 add open wait5 silu wait6 down wait7 last head guess draw . . guess:join guess:heads guess:attention guess:out guess:open guess:down guess:words .".split()     # of the time that spent() reports; `guess` has the last ones in it
+PARTS = "words norms products+rates wait attention recent delta older rotate out wait4 add open wait5 silu wait6 down wait7 last head guess draw . . guess:join guess:heads guess:attention guess:out guess:open guess:down guess:words .".split()     # of the time that spent() reports; `guess` has the last ones in it
 EFFORT = {"low": "Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.", "medium": "",
           "xhigh": "Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer."}
 ENOUGH = "\n\nConsidering the limited time by the user, I have to give the solution based on the thinking directly now.\n</think>\n\n"       # ends a thought that has become too long; Qwen's words for it
@@ -27,7 +27,7 @@ class Bonsai:
     """directory: what convert.py and convert_next.py wrote. context: tokens there is room for. library: bonsai.so. tokenizer: the model's tokenizer.json."""
     def __init__(self, directory, context=16384, library=None, tokenizer=None, drafter=True):
         self.lib = L = ctypes.CDLL(library or os.path.join(directory, "bonsai.so")); L.bonsai_open.restype = P; L.bonsai_open.argtypes = [ctypes.c_char_p, I]
-        for name, *kinds in (("step", P, P, I, I, P, I), ("clear", P), ("keep", P, ctypes.c_char_p, I), ("mark", P, I), ("pos", P), ("spent", P, P, I), ("trace", P, P), ("drafter", P, ctypes.c_char_p), ("pace", P, F, F, F, F, F, P, I, I, I), ("learned", P, P), ("judge", P, P, I, I, I, P, P), ("write", P, P, I, I, F, F, F, I, F, ctypes.c_uint64, P, I, I, P, P, P)): getattr(L, "bonsai_" + name).argtypes = kinds
+        for name, *kinds in (("step", P, P, I, I, P, I), ("clear", P), ("keep", P, ctypes.c_char_p, I), ("mark", P, I), ("repeat", P, I), ("pos", P), ("spent", P, P, I), ("trace", P, P), ("drafter", P, ctypes.c_char_p), ("pace", P, F, F, F, F, F, P, I, I, I), ("learned", P, P), ("judge", P, P, I, I, I, P, P), ("write", P, P, I, I, F, F, F, I, F, ctypes.c_uint64, P, I, I, P, P, P)): getattr(L, "bonsai_" + name).argtypes = kinds
         self.m = L.bonsai_open(directory.encode(), context); self.context, self.most = context, L.bonsai_most(); self.report = np.zeros(50)
         if drafter: L.bonsai_drafter(self.m, directory.encode())
         if tokenizer: self.read(tokenizer)
@@ -41,6 +41,8 @@ class Bonsai:
     def load(self, path): assert self.lib.bonsai_keep(self.m, path.encode(), 1) == 0, "the context could not be read"
     def mark(self): self.lib.bonsai_mark(self.m, 0)
     def back(self): assert self.lib.bonsai_mark(self.m, 1) == 0, "there is no place to go back to"
+
+    def repeat(self, pos): """The text so far, again and again until the context has `pos` tokens: a long one in a second, for measuring. Both are multiples of 2,048."""; assert self.lib.bonsai_repeat(self.m, pos) == 0, "the lengths have to be multiples of 2,048"
 
     def pace(self, base=100, node=11.5, base_far=.43, node_far=.055, ask=6, sharp=None, foresee=True, copies=True, learns=True):
         """What a pass costs, in ms (base + node for each position, more for every 1024 tokens of context, and `ask` for each guess of the head), from which follows which guesses are worth their time. learns: the engine corrects that by the passes that it makes (learned)."""

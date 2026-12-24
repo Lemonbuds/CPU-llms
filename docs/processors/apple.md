@@ -14,6 +14,17 @@ M1 and later. Two ways: the engines of this repository, or llama.cpp with our pa
 | After 4,096 tokens of a book | 20.3 | 20.7 | |
 | After 131,072 tokens of it, 11.4 GB of memory | 9.0 | 9.4 | 27 on average: 81 minutes |
 
+Since then the engine searches a long document in a way of its own on Apple's processors, with the same words as before. Old and new in turns, two rounds, behind 131,072 tokens (4,096 tokens again and again, so the speed counts and not the sense):
+
+| After 131,072 tokens | New search | Before |
+|---|---:|---:|
+| Story, tokens/s | **12.6 and 15.3** | 9.6 and 13.0 |
+| Code | **14.6 and 13.5** | 10.8 and 11.7 |
+| Reading 64 more tokens | **32 and 34** | 16 and 25 |
+
+Reading with one or two threads is 1.37 times as fast as before (all weights for 512 tokens, one thread: 20.1 instead of 27.6 seconds), and the same with eight. This last change ran on the Mac as a kernel and in the emulator as a whole engine.
+We also tried Apple's matrix unit for writing, together with the cores and with separate roles. At most 15% could be won, in passes of four and more words, so it is not built in ([notes](../../engines/ternary/README.md), [logs](../../results/runs/)).
+
 **Glimmer with Meta's 4-bit weights has run as a whole twice**, on an M1 Max with 32 GB, 8 threads and other programs open. In the second run all weights were in memory (15.0 GB). Its speed depended on whether macOS had memory to spare:
 
 | Second run, prompts and reasoning included | Tokens/s | Replies |

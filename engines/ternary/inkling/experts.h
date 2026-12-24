@@ -76,10 +76,10 @@ template <int KIND> static void tiled(const uint8_t *p, int groups, const Coarse
         for (int r = 0; r < c; r += 32) for (int b = 0; b < BANDS; b += 2) {
             const bool more = c - r > 16, two = b + 1 < BANDS; const int8_t *q = x.q + (size_t)r * x.in + 128 * g; tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>();
             for (int k = 0; k < 2; k++) {
-                tile_load<4>(q + 64 * k, x.in); tile_load<6>(w[b][16 * k], 64); tile_product<0, 4, 6>(); if (two) { tile_load<7>(w[b + 1][16 * k], 64); tile_product<1, 4, 7>(); }
-                if (more) { tile_load<5>(q + (size_t)16 * x.in + 64 * k, x.in); tile_product<2, 5, 6>(); if (two) tile_product<3, 5, 7>(); }
+                tile_load<4>(q + 64 * k, x.in); tile_load<6>(w[b][16 * k], 64); tile_product<0, 4, 6>(); if (two) { tile_load<7>(w[b + 1][16 * k], 64); tile_product<1, 4, 7>(); } tile_free<4>();
+                if (more) { tile_load<5>(q + (size_t)16 * x.in + 64 * k, x.in); tile_product<2, 5, 6>(); tile_free<6>(); if (two) { tile_product<3, 5, 7>(); tile_free<7>(); } tile_free<5>(); }
             }
-            _tile_stored(0, z[0], 64); if (two) _tile_stored(1, z[1], 64); if (more) { _tile_stored(2, z[2], 64); if (two) _tile_stored(3, z[3], 64); }
+            tile_out<0>(z[0]); if (two) tile_out<1>(z[1]); if (more) { tile_out<2>(z[2]); if (two) tile_out<3>(z[3]); }
             BAR; const __m512 k0 = half16(scale + 16 * b), k1 = two ? half16(scale + 16 * b + 16) : k0;
             for (int i = 0; i < std::min(32, c - r); i++) {
                 const int at = (r + i) * G + g; const __m512i zero = _mm512_set1_epi32((KIND == THREE ? 1 : 2) * x.sum[at]); const __m512 k = _mm512_set1_ps(x.s[at]); float *to = y + (r + i) * ys + 16 * b;
@@ -106,7 +106,7 @@ template <int KIND> static void tiled_even(const uint8_t *p, int groups, const C
             const bool two = b + 1 < BANDS; const __m512 k0 = half16(scale + 16 * b), k1 = two ? half16(scale + 16 * b + 16) : k0; tile_load<4>(w[b][0], 64); tile_load<5>(w[b][16], 64); if (two) { tile_load<6>(w[b + 1][0], 64); }
             for (int r = 0; r < c; r += 16) {
                 const int8_t *q = x.q + (size_t)r * x.in + 128 * g; tile_zero<0>(); tile_load<2>(q, x.in); tile_signed<0, 2, 4>(); tile_load<3>(q + 64, x.in); tile_signed<0, 3, 5>();
-                if (two) { tile_zero<1>(); tile_signed<1, 2, 6>(); tile_load<7>(w[b + 1][16], 64); tile_signed<1, 3, 7>(); _tile_stored(1, z[1], 64); } _tile_stored(0, z[0], 64); BAR;
+                if (two) { tile_zero<1>(); tile_signed<1, 2, 6>(); tile_free<2>(); tile_load<7>(w[b + 1][16], 64); tile_signed<1, 3, 7>(); tile_free<3>(); tile_free<7>(); tile_out<1>(z[1]); } tile_out<0>(z[0]); BAR;
                 float *f0 = all + (size_t)(r * BANDS + 16 * b) * 16, *f1 = f0 + 256;
                 for (int i = 0; i < 16; i++) { _mm512_store_ps(f0 + 16 * i, _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_load_si512(z[0][i])), k0, _mm512_load_ps(f0 + 16 * i))); if (two) _mm512_store_ps(f1 + 16 * i, _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_load_si512(z[1][i])), k1, _mm512_load_ps(f1 + 16 * i))); }
                 BAR;

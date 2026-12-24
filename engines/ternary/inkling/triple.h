@@ -13,6 +13,7 @@
 struct Held {
     enum { MOST = 8 }; float *y = 0; int32_t *sums = 0; alignas(64) float unit[MOST][128]; int panels = 0; Held() { const size_t n = (size_t)MOST * (NMAX + 32) * 128 * 4; if (SOFT_TILES) y = (float *)big(n); else sums = (int32_t *)big(n); }
     void put(int n, float *to, size_t ys) const { for (int i = 0; i < n; i++) memcpy(to + i * ys, y + (size_t)i * panels * 128, (size_t)panels * 512); }
+    template <class Join> void join(int n, float *to, size_t ys, Join &&join) const { const int half = panels * 64; for (int i = 0; i < n; i++) { const float *a = y + (size_t)i * panels * 128; for (int j = 0; j < half; j += 16) _mm512_storeu_ps(to + i * ys + j, join(_mm512_loadu_ps(a + j), _mm512_loadu_ps(a + half + j))); } }
 };
 
 // The tables of x86 hold a sum + 128, because one factor of its products has no sign. So the sum of a row comes out too large by 128 for every plus among the signs of
@@ -143,15 +144,15 @@ struct Tiled {
         for (int i = from; i < to; i++, s += groups, out += ys) { const __m512 z = _mm512_set1_ps(*s); for (int b = 0; b < 4; b++) _mm512_store_ps(out + 16 * b, _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_load_si512(sum[H][b][i])), _mm512_mul_ps(k[b], z), _mm512_load_ps(out + 16 * b))); }
     }
     template <int H> __attribute__((always_inline)) void scales(const uint8_t *p, __m512 (&k)[4]) { for (int b = 0; b < 4; b++) k[b] = half16(p + 32 * (4 * H + b)); }
-    template <int C, int A, int W> __attribute__((always_inline)) void times(const void *at) { BAR; tile_load<W>(at, 64); tile_signed<C, A, W>(); BAR; }
+    template <int C, int A, int W> __attribute__((always_inline)) void times(const void *at) { BAR; tile_load<W>(at, 64); tile_signed<C, A, W>(); tile_free<W>(); BAR; }
     template <int H> __attribute__((always_inline)) void half(const uint8_t *p, int g) {                                  // half H of group g, whose weights are at p
         const uint8_t *next = H ? p + LINE : p; const int8_t (*u)[64] = w[H]; int32_t (*s)[16][16] = sum[H]; const bool more = !H || g + 1 < groups; const int e = H ? g : g - 1, rows = H || g ? n : 0; __m512 k[4]; if (rows) scales<1 - H>(H ? p : p - LINE, k);
 #define OPEN(from, to) if (more) open<1 - H, from, to>(next, g + H)
 #define ADD(quarter) add<1 - H>(k, e, rows * quarter / 4, rows * (quarter + 1) / 4)
-#define STORE(t) BAR; _tile_stored(t, s[t], 64); BAR
+#define STORE(t) BAR; tile_out<t>(s[t]); BAR
         BAR; if (!H) { tile_load<4>(x + g * 2048, 64); tile_load<5>(x + g * 2048 + 1024, 64); } tile_zero<0>(); tile_zero<1>();
         times<0, 4, 6>(u); OPEN(0, 5); ADD(0); times<1, 4, 7>(u + 32); OPEN(5, 11); ADD(1); times<0, 5, 6>(u + 16); OPEN(11, 16); ADD(2); times<1, 5, 7>(u + 48); STORE(0); OPEN(16, 22); ADD(3); BAR; tile_zero<2>(); tile_zero<3>();
-        times<2, 4, 6>(u + 64); STORE(1); OPEN(22, 27); times<3, 4, 7>(u + 96); OPEN(27, 33); times<2, 5, 6>(u + 80); OPEN(33, 38); times<3, 5, 7>(u + 112); STORE(2); OPEN(38, 44); STORE(3);
+        times<2, 4, 6>(u + 64); STORE(1); OPEN(22, 27); times<3, 4, 7>(u + 96); OPEN(27, 33); times<2, 5, 6>(u + 80); OPEN(33, 38); times<3, 5, 7>(u + 112); if (H) { tile_free<4>(); tile_free<5>(); } STORE(2); OPEN(38, 44); STORE(3);
 #undef OPEN
 #undef ADD
 #undef STORE
@@ -201,26 +202,24 @@ static void open_scaled(const Digits &digits, const uint8_t *p, const float *uni
         for (int b = 0; b < 8; b++) { __m512i a[3]; digits.open(p, v, b, signs, a); for (int d = 0; d < (v < TRIPLE_STEPS - 1 ? 3 : 2); d++) _mm512_store_si512(w[b * 32 * WIDE_GROUPS + 3 * v + d], _mm512_mask_sub_epi8(_mm512_maskz_mov_epi8(_mm512_test_epi8_mask(a[d], a[d]), scale[b]), _mm512_movepi8_mask(a[d]), _mm512_setzero_si512(), scale[b])); }
     }
 }
-// Panels [from, to), at most Held::MOST, times rows [0, n) of x: first the whole numbers, with which nothing outside of `held` changes, then y[i][...].
-static void wide_sums(const uint8_t *p, int from, int to, const Rows &x, int n, Held &held) {
-    enum { STEPS = 2 * WIDE_GROUPS }; static const Digits digits; const int G = x.in / 128, panels = held.panels = to - from, pairs = (n + 31) / 32; const size_t step = panel_of(TRIPLE, x.in), line = TRIPLE_LINES * 64; if (panels > Held::MOST || G % WIDE_GROUPS) die("no such block of panels");
-    static thread_local int8_t (*w)[64] = (int8_t (*)[64])big(8 * 32 * WIDE_GROUPS * 64); int32_t *const sums = held.sums; auto &unit = held.unit;
+// Panels [from, to), and if `apart` is not 0 also the panels that lie so many behind these, at most Held::MOST in all, times rows [0, n) of x: first the whole numbers, with which nothing outside of `held` changes, then y[i][...].
+static void wide_sums(const uint8_t *p, int from, int to, const Rows &x, int n, Held &held, int apart = 0) {
+    enum { STEPS = 2 * WIDE_GROUPS }; static const Digits digits; const int G = x.in / 128, half = to - from, panels = held.panels = apart ? 2 * half : half, pairs = (n + 31) / 32; const size_t step = panel_of(TRIPLE, x.in), line = TRIPLE_LINES * 64; if (panels > Held::MOST || G % WIDE_GROUPS) die("no such block of panels");
+    static thread_local int8_t (*w)[64] = (int8_t (*)[64])big(8 * 32 * WIDE_GROUPS * 64); int32_t *const sums = held.sums; auto &unit = held.unit; const auto place = [&](int q) { return p + (size_t)(from + q + (q < half ? 0 : apart - half)) * step; };
     for (int q = 0; q < panels; q++) {
-        const uint8_t *at = p + (from + q) * step; for (int g = 0; g < G; g++) for (int l = 0; l < 4; l++) _mm_prefetch((const char *)at + g * line + 64 * l, _MM_HINT_T0);
+        const uint8_t *at = place(q); for (int g = 0; g < G; g++) for (int l = 0; l < 4; l++) _mm_prefetch((const char *)at + g * line + 64 * l, _MM_HINT_T0);
         for (int b = 0; b < 8; b++) { __m512 top = _mm512_set1_ps(1e-30f); for (int g = 0; g < G; g++) top = _mm512_max_ps(top, _mm512_abs_ps(half16(at + g * line + 32 * b))); _mm512_store_ps(unit[q] + 16 * b, _mm512_div_ps(_mm512_set1_ps(127), top)); }
     }
     for (int g = 0; g < G; g += WIDE_GROUPS) for (int q = 0; q < panels; q++) {
-        const uint8_t *at = p + (from + q) * step + g * line; for (int k = 0; k < WIDE_GROUPS; k++) open_scaled(digits, at + k * line, unit[q], w + 32 * k); BAR;
+        const uint8_t *at = place(q) + g * line; for (int k = 0; k < WIDE_GROUPS; k++) open_scaled(digits, at + k * line, unit[q], w + 32 * k); BAR;
         for (int b = 0; b < 4; b++) for (int r = 0; r < pairs; r++) {
             int32_t *c = sums + ((size_t)(4 * q + b) * pairs + r) * 1024; const int8_t *u = w[2 * b * 32 * WIDE_GROUPS], *v = w[(2 * b + 1) * 32 * WIDE_GROUPS]; const bool two = n - 32 * r > 16;
             if (g) { tile_stream<0>(c); tile_stream<1>(c + 256); if (two) { tile_stream<2>(c + 512); tile_stream<3>(c + 768); } } else { tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>(); }
-            tile_stream<4>(x.tile(2 * g, 2 * r)); tile_load<6>(u, 64);
             for (int s = 0; s < STEPS; s++) {
-                const bool more = s + 1 < STEPS; tile_load<7>(v + 1024 * s, 64); if (two) tile_stream<5>(x.tile(2 * g + s, 2 * r + 1));
-                tile_signed<0, 4, 6>(); tile_signed<1, 4, 7>(); if (more) tile_stream<4>(x.tile(2 * g + s + 1, 2 * r));
-                if (two) tile_signed<2, 5, 6>(); if (more) tile_load<6>(u + 1024 * (s + 1), 64); if (two) tile_signed<3, 5, 7>();
+                tile_stream<4>(x.tile(2 * g + s, 2 * r)); tile_load<6>(u + 1024 * s, 64); tile_signed<0, 4, 6>(); tile_load<7>(v + 1024 * s, 64); tile_signed<1, 4, 7>(); tile_free<4>();
+                if (two) { tile_stream<5>(x.tile(2 * g + s, 2 * r + 1)); tile_signed<2, 5, 6>(); tile_free<6>(); tile_signed<3, 5, 7>(); tile_free<5>(); tile_free<7>(); }
             }
-            _tile_stored(0, c, 64); _tile_stored(1, c + 256, 64); if (two) { _tile_stored(2, c + 512, 64); _tile_stored(3, c + 768, 64); }
+            tile_out<0>(c); tile_out<1>(c + 256); if (two) { tile_out<2>(c + 512); tile_out<3>(c + 768); }
         }
         BAR;
     }
@@ -232,6 +231,16 @@ static void wide_put(const Held &held, const Rows &x, int n, float *y, size_t ys
     for (int i = 0; i < n; i++) {
         const __m512 k = _mm512_set1_ps(x.s[i]); const int32_t *c = held.sums + (size_t)(i / 32) * 1024 + i / 16 % 2 * 512 + i % 16 * 16;
         for (int b = 0; b < 8 * held.panels; b++) _mm512_stream_ps(y + i * ys + 16 * b, _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_load_si512(c + (size_t)(b / 2) * pairs * 1024 + b % 2 * 256)), _mm512_mul_ps(_mm512_load_ps(unit[0] + 16 * b), k)));
+    }
+    _mm_sfence();
+}
+// The same if the second half of the panels is made one with the first half: y = join(first, second).
+template <class Join> static void wide_joined(const Held &held, const Rows &x, int n, float *y, size_t ys, Join &&join) {
+    const int pairs = (n + 31) / 32, half = 4 * held.panels; const auto &unit = held.unit;
+    for (int i = 0; i < n; i++) {
+        const __m512 k = _mm512_set1_ps(x.s[i]); const int32_t *c = held.sums + (size_t)(i / 32) * 1024 + i / 16 % 2 * 512 + i % 16 * 16;
+        const auto at = [&](int b) { return _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_load_si512(c + (size_t)(b / 2) * pairs * 1024 + b % 2 * 256)), _mm512_mul_ps(_mm512_load_ps(unit[0] + 16 * b), k)); };
+        for (int b = 0; b < half; b++) _mm512_stream_ps(y + i * ys + 16 * b, join(at(b), at(half + b)));
     }
     _mm_sfence();
 }
@@ -254,22 +263,25 @@ struct Inputs {
     void put(int row, const float *x) { if (wide) all.put(row, x); else few.put(row, 0, x, few.in); }
     // y[i][...] = panels [from, to) of a matrix times the first n rows; or, for Stages, in two steps: first nothing changes but `held`
     void times(const uint8_t *p, int from, int to, int n, float *y, size_t ys) const { if (wide) wide_triples(p, from, to, all, n, y, ys); else triples(p, from, to, few, n, y, ys); }
-    void work_out(const uint8_t *p, int from, int to, int n, Held &held) const { wide_sums(p, from, to, all, n, held); }
+    void work_out(const uint8_t *p, int from, int to, int n, Held &held, int apart = 0) const { wide_sums(p, from, to, all, n, held, apart); }
     void put_down(const Held &held, int n, float *y, size_t ys) const { wide_put(held, all, n, y, ys); }
+    template <class Join> void put_joined(const Held &held, int n, float *y, size_t ys, Join &&join) const { wide_joined(held, all, n, y, ys, join); }
 #elif defined APPLE_UNIT
     apple::Columns all;
     void make(Arena &a, int in, int rows, int few_rows) { if (apple::there()) all.make(a, in, rows); few.make(a, in, apple::there() ? few_rows : rows); }
     void open(int n, int most) { wide = n > most && apple::there(); }
     void put(int row, const float *x) { if (wide) all.put(row, x); else few.put(row, 0, x, few.in); }
     void times(const uint8_t *p, int from, int to, int n, float *y, size_t ys) const { if (wide) apple::triples(p, from, to, all, n, y, ys); else triples(p, from, to, few, n, y, ys); }
-    void work_out(const uint8_t *p, int from, int to, int n, Held &held) const { held.panels = to - from, times(p, from, to, n, held.y, (to - from) * 128); }
+    void work_out(const uint8_t *p, int from, int to, int n, Held &held, int apart = 0) const { const int half = to - from, all = held.panels = apart ? 2 * half : half; times(p, from, to, n, held.y, all * 128); if (apart) times(p, from + apart, to + apart, n, held.y + half * 128, all * 128); }
     void put_down(const Held &held, int n, float *y, size_t ys) const { held.put(n, y, ys); }
+    template <class Join> void put_joined(const Held &held, int n, float *y, size_t ys, Join &&join) const { held.join(n, y, ys, join); }
 #else
     void make(Arena &a, int in, int rows, int) { few.make(a, in, rows); }
     void open(int, int) {}
     void put(int row, const float *x) { few.put(row, 0, x, few.in); }
     void times(const uint8_t *p, int from, int to, int n, float *y, size_t ys) const { triples(p, from, to, few, n, y, ys); }
-    void work_out(const uint8_t *p, int from, int to, int n, Held &held) const { held.panels = to - from, times(p, from, to, n, held.y, (to - from) * 128); }
+    void work_out(const uint8_t *p, int from, int to, int n, Held &held, int apart = 0) const { const int half = to - from, all = held.panels = apart ? 2 * half : half; times(p, from, to, n, held.y, all * 128); if (apart) times(p, from + apart, to + apart, n, held.y + half * 128, all * 128); }
     void put_down(const Held &held, int n, float *y, size_t ys) const { held.put(n, y, ys); }
+    template <class Join> void put_joined(const Held &held, int n, float *y, size_t ys, Join &&join) const { held.join(n, y, ys, join); }
 #endif
 };

@@ -29,6 +29,11 @@ BitNet b1.58 2B 4T,"Xeon with AMX, 4 virtual cores, 16 GB",short,writing,107.5,1
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,short,writing code,22.6,22.6,,,,"8 threads, other programs were running"
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,131072,writing a story,9.0,9.0,,,,"8 threads, other programs were running"
 "Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,131072,writing code,9.4,9.4,,,,"8 threads, other programs were running"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,131072,"writing a story, search made for Apple's processors",12.6,15.3,9.6,13.0,this engine before the change,"8 threads, in turns, two rounds; 4,096 tokens repeated; other programs were running"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)",Apple M1 Max,131072,"writing code, search made for Apple's processors",13.5,14.6,10.8,11.7,this engine before the change,"8 threads, in turns, two rounds; 4,096 tokens repeated; other programs were running"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",short,"reading a text, 512 tokens, busy hour",93,97,74,81,this engine before the change,"in turns, 5 and 6 times: 5.3 to 5.5 s against 6.3 to 6.9 s"
+"Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB",98304,"reading a text, 512 tokens, busy hour",59,59,47,47,this engine before the change,"in turns, 5 times: 8.7 s against 10.9 s"
+"Inkling 2 Mini, ternary (T-Inkling2-Mini)","Xeon with AMX, 4 virtual cores, 16 GB",short,"reading a text, 512 tokens, busy hour",155,155,122,122,this engine before the change,"in turns, 8 times: 3.3 s against 4.2 s"
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,"writing a story, faster arithmetic",7.7,7.7,4.5,4.5,this engine before the change,in turns in a busy hour
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,"writing code, faster arithmetic",8.0,8.0,5.8,5.8,this engine before the change,in turns in a busy hour
 "Qwen 3.8 27B, ternary (Bonsai 2.5)","Xeon with AMX, 4 virtual cores, 16 GB, AVX2 only",short,"writing a story, faster arithmetic, second time",7.5,8.3,3.9,4.6,this engine before the change,"in turns, two rounds, with a log; 120 words each"

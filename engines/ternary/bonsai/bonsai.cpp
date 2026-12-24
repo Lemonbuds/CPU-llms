@@ -160,11 +160,11 @@ static void write_words(Bonsai &m, int t) {
         } else {
             enum { PIECE = 256 }; const int older = std::max(0, p0 + n - WINDOW) / 64, parts = (older + PIECE - 1) / PIECE;      // units before the newest slots, in pieces that are a lot each
             G.run(t, kind(KEYS_), KVS, [&](int g) { for (int i = 0; i < n; i++) turned(m, m.y + (size_t)i * IN_WIDE + 2 * INNER + g * HD, L.k_norm, i, E.k[i]); }, [&](int g) { for (int i = 0; i < n; i++) { const float *v = m.y + (size_t)i * IN_WIDE + 2 * INNER + (KVS + g) * HD; S.kv[g].put(p0 + i, E.k[i], v), S.older[g].put(p0 + i, E.k[i], v); } });
-            G.run(t, kind(BEGIN), KVS, [&](int g) { E.begun[g].count = begin(m, L, S, t, g, 0, n * EACH, E.begun[g]); }, [&](int g) { m.begun[g] = &E.begun[g]; });      // these stay on the desk
+            G.run(t, kind(BEGIN), KVS, [&](int g) { E.begun[g].count = begin(m, L, S, t, g, 0, n * EACH, E.begun[g]); }, [&](int g) { m.begun[g] = &E.begun[g]; }); lap(5);      // these stay on the desk
             if (parts) G.run(t, kind(OLDER), KVS * parts, [&](int c) {
                 const int g = c / parts, k = parts - 1 - c % parts; const Few &Q = *m.begun[g]; float seen[Few::BATCHES][16]; for (int i = 0; i < Q.count; i++) { Batch &b = E.batch[i]; b = Q.batch[i], b.out = E.part.out[i]; memset(b.out, 0, sizeof E.part.out[i]), memcpy(seen[i], b.total, sizeof seen[i]), memset(b.total, 0, sizeof b.total); }
                 sample(*m.older_room[t], S.older[g], E.batch, m.older_batch[t], Q.count, LOTS, Q.hope, k * PIECE, (k + 1) * PIECE, seen);
-            }, [&](int c) { Part &P = m.part[c]; for (int i = 0; i < m.begun[c / parts]->count; i++) { const Batch &b = E.batch[i]; memcpy(P.out[i], b.out, (size_t)b.nq * HD * 4), memcpy(P.ref[i], b.ref, sizeof b.ref), memcpy(P.total[i], b.total, sizeof b.total); } });
+            }, [&](int c) { Part &P = m.part[c]; for (int i = 0; i < m.begun[c / parts]->count; i++) { const Batch &b = E.batch[i]; memcpy(P.out[i], b.out, (size_t)b.nq * HD * 4), memcpy(P.ref[i], b.ref, sizeof b.ref), memcpy(P.total[i], b.total, sizeof b.total); } }); lap(7);
             G.run(t, kind(END), KVS, [&](int g) {
                 const Few &Q = *m.begun[g]; for (int k = 0; k < parts; k++) for (int i = 0; i < Q.count; i++) { const Part &P = m.part[g * parts + k]; const auto ask = [](const void *p, size_t n) { for (size_t l = 0; l < n; l += 64) _mm_prefetch((const char *)p + l, _MM_HINT_T1); }; ask(P.ref[i], 64), ask(P.total[i], 64), ask(P.out[i], (size_t)Q.batch[i].nq * HD * 4); }      // they lie in the caches of other cores: all at once, not one after the other
                 for (int i = 0; i < Q.count; i++) {
@@ -212,7 +212,7 @@ static void read_text(Bonsai &m, int t) {
         if (looks) {
             const auto from = [&](int i) { return m.y + (size_t)i * IN_WIDE + 2 * INNER; };
             G.run(t, WRITING + KEYS_, KVS, [&](int g) { for (int i = 0; i < n; i++) turned(m, from(i) + g * HD, L.k_norm, i, E.k[i]); }, [&](int g) { for (int i = 0; i < n; i++) S.kv[g].put(p0 + i, E.k[i], from(i) + (KVS + g) * HD), S.older[g].put(p0 + i, E.k[i], from(i) + (KVS + g) * HD); }); if (ends) return;
-            const int all = n * EACH, most = Page::Lot::MOST, lots = (all + most - 1) / most; const auto part = [&](int c, auto &&f) { f(c / lots, c % lots * most, std::min(all - c % lots * most, most)); };
+            const int all = n * EACH, most = std::min((int)Page::Lot::MOST, (std::max(1, all * KVS / (2 * T)) + 15) / 16 * 16), lots = (all + most - 1) / most; const auto part = [&](int c, auto &&f) { f(c / lots, c % lots * most, std::min(all - c % lots * most, most)); };
             G.run(t, WRITING + LOOK, KVS * lots, [&](int c) { part(c, [&](int g, int at, int queries) {
                 Page::Lot &Q = E.lot; const int count = begin(m, L, S, t, g, at, queries, Q); sample(*m.older_room[t], S.older[g], Q.batch, m.older_batch[t], count, LOTS, Q.hope); for (int e = 0; e < count; e++) finish(Q.batch[e]); for (int r = 0; r < queries; r++) give(m, g, at + r, Q.out + r * HD, Q.out + r * HD);
             }); }, [&](int c) { part(c, [&](int g, int at, int queries) { for (int r = 0; r < queries; r++) memcpy(m.h + (size_t)((at + r) / EACH) * INNER + (g * EACH + (at + r) % EACH) * HD, E.lot.out + r * HD, HD * 4); }); }); lap(4);
@@ -225,8 +225,9 @@ static void read_text(Bonsai &m, int t) {
         some(INNER_, [&](int i, int k) { rotate(m.h + (size_t)i * INNER, m.signs[1], E.u[k], INNER); }, [&](int i, int k) { m.out.put(i, E.u[k]); }, [] {}); lap(8);
         product(OUT, L.w + L.at.out, D, m.out, m.add, D); lap(9);
         grown(m.add, L.norm_ff, [&](int i, int k) { m.in.put(i, E.u[k]); }); lap(11);
-        product(OPEN, L.w + L.at.open, 2 * FF, m.in, m.y, OPEN_WIDE); lap(12);
-        some(BEND, [&](int i, int k) { const float *g = m.y + (size_t)i * OPEN_WIDE; float *u = E.u[k]; for (int j = 0; j < FF; j += 16) _mm512_store_ps(u + j, _mm512_mul_ps(silu(_mm512_loadu_ps(g + j)), _mm512_loadu_ps(g + FF + j))); rotate(u, m.signs[2], u, FF); }, [&](int i, int k) { m.down.put(i, E.u[k]); }, [] {}); lap(14);
+        // a lot has the gates and the numbers of the same outputs, so only what the gates let through goes to memory and back
+        G.run(t, WRITING + OPEN, FF / 128, [&](int c) { m.in.work_out(L.w + L.at.open, c, c + 1, n, E.held, FF / 128); }, [&](int c) { m.in.put_joined(E.held, n, m.y + 128 * c, FF, [](__m512 gate, __m512 up) { return _mm512_mul_ps(silu(gate), up); }); }); lap(12);
+        some(BEND, [&](int i, int k) { rotate(m.y + (size_t)i * FF, m.signs[2], E.u[k], FF); }, [&](int i, int k) { m.down.put(i, E.u[k]); }, [] {}); lap(14);
         product(DOWN, L.w + L.at.down, D, m.down, m.add, D); lap(16);
     }
     grown(m.add, m.out_norm, [&](int i, int k) { memcpy(row(m.last, i), E.h[k], sizeof E.h[k]); if (i >= f) m.in.put(i - f, E.u[k]); if (m.trace) memcpy(m.trace + ((size_t)(LAYERS - 1) * n + i) * D, E.x[k], sizeof E.x[k]), memcpy(m.trace + ((size_t)LAYERS * n + i) * D, E.h[k], sizeof E.h[k]); }); lap(18);
@@ -288,6 +289,8 @@ template <class F> static void parts(Bonsai &m, int pos, bool far, bool reading,
     if (m.next.on) m.next.parts(pos, reading, part);
 }
 
+static void forget_times(Bonsai &m) { memset(m.spent, 0, sizeof m.spent), memset(m.next.spent, 0, sizeof m.next.spent), m.stages.own[0].waited = 0; }
+
 // ---- for Python
 static std::string text(const std::string &path) { std::string s; if (FILE *f = fopen(path.c_str(), "r")) { char b[4096]; for (size_t n; (n = fread(b, 1, sizeof b, f));) s.append(b, n); fclose(f); } else die(("missing: " + path).c_str()); return s; }
 static uint8_t *load(const std::string &path, size_t &size) {                      // a file on huge pages
@@ -321,7 +324,7 @@ void bonsai_drafter(Bonsai *m, const char *dir) { const std::string d = std::str
 int bonsai_write(Bonsai *m, const int *tokens, int n, int most, float temperature, float top_p, float min_p, int top_k, float presence, uint64_t seed, const int *stops, int n_stops, int guesses, int *out, double *when, double *report) {
     const Taste taste{temperature, top_p, min_p, top_k, seed, presence}; if (presence) m->seen.clear(); const double t0 = now(); const bool whole = !taste.plain() && !taste.listed(); if (!m->all && whole) m->all = (float *)big((size_t)FEW * WORDS * 4 + 64); m->guesses = m->next.on ? std::min(guesses, (int)LEVELS) : 0; if (most < 1) return 0;
     for (int i = 0; i < n; i += READ) step(*m, tokens + i, std::min((int)READ, n - i), i + READ >= n, whole ? m->all : 0, &taste, n - i - READ);
-    out[0] = whole ? draw(m->all, taste, m->pos) : m->choice[0]; when[0] = now() - t0; int c = 1; const auto stop = [&](int w) { return std::find(stops, stops + n_stops, w) != stops + n_stops; }; m->pace.start();
+    out[0] = whole ? draw(m->all, taste, m->pos) : m->choice[0]; when[0] = now() - t0; int c = 1; const auto stop = [&](int w) { return std::find(stops, stops + n_stops, w) != stops + n_stops; }; m->pace.start(); forget_times(*m);      // the times of the parts are those of the writing alone
     while (c < most && !stop(out[c - 1]) && m->pos < m->n_ctx) {
         m->chain[0] = out[c - 1]; if (presence) m->seen.put(out[c - 1], m->pos); m->echo.put(out[c - 1], true); m->sure = m->pace.copies && m->echo.now.length >= Echo::LONG && m->echo.chance(m->echo.now) >= .95; if (m->next.on) m->next.words.see(m->chain, 1); m->tokens = m->chain, m->logits = whole ? m->all : 0, m->taste = &taste; const int p = m->pos;
         m->pool.run([](void *c, int t) { round(*(Bonsai *)c, t); }, m); int k = 0; const double at = now() - t0; for (bool on = true; on && k < m->kept && c < most; k++) out[c] = m->choice[k], when[c++] = at, on = !stop(out[c - 1]);
@@ -350,6 +353,12 @@ int bonsai_keep(Bonsai *m, const char *path, int read) {
     int head[4] = {0x534E4F42, m->pos, m->next.on, 6}; part(head, sizeof head); if (!good || head[0] != 0x534E4F42 || head[1] > m->n_ctx || head[2] != (m->next.on) || head[3] != 6) { fclose(f); return -2; }
     parts(*m, head[1], true, read, part); std::vector<int> &text = m->echo.text; text.resize(head[1]); part(text.data(), text.size() * 4); if (read && good) m->pos = head[1], m->echo.cut(m->pos); return fclose(f) || !good ? -3 : 0;
 }
+// For measuring: the context that is there, again and again until it has `pos` tokens. So a long one is made in a second. The lengths of both have to be multiples of RECENT, that of the longest ring.
+int bonsai_repeat(Bonsai *m, int pos) {
+    const int n = m->pos; if (!n || n % RECENT || pos % RECENT || pos > m->n_ctx) return -1; std::vector<int> &text = m->echo.text; if ((int)text.size() != n) return -2;
+    for (State &S : m->state) for (Older &c : S.older) if (c.high) for (int at = n; at < pos; at += n) { const size_t a = at / 64, k = std::min(n, pos - at) / 64; memcpy(c.high + a * HALF, c.high, k * HALF), memcpy(c.side + a, c.side, k * sizeof *c.side), memcpy(c.slot + a * 64, c.slot, k * 64 * sizeof *c.slot); }
+    while ((int)text.size() < pos) text.push_back(text[text.size() - n]); m->pos = pos, m->echo.cut(pos); return 0;
+}
 // Remembers this place in the text (back = 0), or goes back to it (back = 1), which takes a moment.
 int bonsai_mark(Bonsai *m, int back) {
     static std::vector<char> kept; static int pos = -1; if (back && (pos < 0 || pos > m->pos)) return -1; if (!back) kept.clear(), pos = m->pos; size_t at = 0;
@@ -360,6 +369,6 @@ int bonsai_pos(Bonsai *m) { return m->pos; }
 int bonsai_most() { return READ; }                                                // tokens that are best read in a pass
 void bonsai_trace(Bonsai *m, float *to) { m->trace = to; }                         // [65][n][D]: the state after every layer, and the normalised last one
 void bonsai_spent(Bonsai *m, double *s, int clear) {                               // the seconds of the first thread, by parts; those that it waited for others in a pass that writes are among the others too
-    memcpy(s, m->spent, sizeof m->spent); memcpy(s + 24, m->next.spent, sizeof m->next.spent); s[3] += m->stages.own[0].waited; if (clear) memset(m->spent, 0, sizeof m->spent), memset(m->next.spent, 0, sizeof m->next.spent), m->stages.own[0].waited = 0;
+    memcpy(s, m->spent, sizeof m->spent); memcpy(s + 24, m->next.spent, sizeof m->next.spent); s[3] += m->stages.own[0].waited; if (clear) forget_times(*m);
 }
 }

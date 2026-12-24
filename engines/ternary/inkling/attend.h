@@ -41,18 +41,19 @@ AI void ahead(const void *p, int lines) { for (int l = 0; l < lines; l++) _mm_pr
 // Some of up to SPAN units in a row, the first of which is unit `first` of the context. For each: its keys and values, its scales, and in mask[r] the units
 // that query r looks at. The values of a unit are fetched while its keys are worked on.
 struct Units { const int8_t *at[SPAN]; const float *ks[SPAN], *vs[SPAN]; bool fetch; };
+#define TIMES(C, A, B, p) tile_load<B>(p, 64); tile_signed<C, A, B>(); tile_free<B>()
 static void exact(Room &R, const Units &U, Batch &B, int first, const uint8_t *mask) {
     const int nq = B.nq; int any = 0; for (int r = 0; r < nq; r++) any |= mask[r]; if (!any) return; tile_rows(nq, nq);
-    if (HD == 128) { _tile_loadd(4, B.q[0], 64); _tile_loadd(5, B.q[1], 64); }
+    if (HD == 128) { tile_load<4>(B.q[0], 64); tile_load<5>(B.q[1], 64); }
     for (int left = any; left;) {
         const int u = 31 - __builtin_clz(left); left &= ~(1 << u); const int8_t *k = U.at[u]; if (U.fetch) { ahead(k + UNIT / 2, HD); if (left) ahead(U.at[31 - __builtin_clz(left)], HD); } BAR;
-        _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3);
+        tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>();
         for (int d = 0; d < HD / 64; d += 2, k += 2048) {
-            enum { S = 16 * HD }; if (HD > 128) { _tile_loadd(4, B.q[d], 64); _tile_loadd(5, B.q[d + 1], 64); }
-            _tile_loadd(6, k, 64); _tile_dpbssd(0, 4, 6); _tile_loadd(7, k + S, 64); _tile_dpbssd(1, 4, 7); _tile_loadd(6, k + 2 * S, 64); _tile_dpbssd(2, 4, 6); _tile_loadd(7, k + 3 * S, 64); _tile_dpbssd(3, 4, 7); k += 1024;
-            _tile_loadd(6, k, 64); _tile_dpbssd(0, 5, 6); _tile_loadd(7, k + S, 64); _tile_dpbssd(1, 5, 7); _tile_loadd(6, k + 2 * S, 64); _tile_dpbssd(2, 5, 6); _tile_loadd(7, k + 3 * S, 64); _tile_dpbssd(3, 5, 7); k -= 1024;
+            enum { S = 16 * HD }; if (HD > 128) tile_load<4>(B.q[d], 64);
+            TIMES(0, 4, 6, k); TIMES(1, 4, 7, k + S); TIMES(2, 4, 6, k + 2 * S); TIMES(3, 4, 7, k + 3 * S); k += 1024; if (HD > 128) { tile_free<4>(); tile_load<5>(B.q[d + 1], 64); }
+            TIMES(0, 5, 6, k); TIMES(1, 5, 7, k + S); TIMES(2, 5, 6, k + 2 * S); TIMES(3, 5, 7, k + 3 * S); k -= 1024; if (HD > 128) tile_free<5>();
         }
-        _tile_stored(0, R.x[u][0], 64); _tile_stored(1, R.x[u][1], 64); _tile_stored(2, R.x[u][2], 64); _tile_stored(3, R.x[u][3], 64);
+        tile_out<0>(R.x[u][0]); tile_out<1>(R.x[u][1]); tile_out<2>(R.x[u][2]); tile_out<3>(R.x[u][3]);
     }
     BAR; const __m512 none = _mm512_set1_ps(-1e30f); float part[16], tall[16];     // tall: the largest scale of a value among the slots that the query sees; only those, or guesses would change the rounding of the words before them
     for (int r = 0; r < nq; r++) for (int left = any & ~mask[r]; left; left &= left - 1) { const int u = __builtin_ctz(left); _mm512_store_si512(R.w[0][u][r], _mm512_setzero_si512()); _mm512_store_si512(R.w[1][u][r], _mm512_setzero_si512()); }
@@ -79,13 +80,17 @@ static void exact(Room &R, const Units &U, Batch &B, int first, const uint8_t *m
     }
     BAR;
     for (int d = 0; d < HD / 16; d += 2) {
-        _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3);
-        for (int left = any; left; left &= left - 1) { const int u = __builtin_ctz(left); const int8_t *v = U.at[u] + UNIT / 2 + d * 1024; _tile_loadd(4, R.w[0][u], 64); _tile_loadd(6, v, 64); _tile_dpbusd(0, 4, 6); _tile_loadd(7, v + 1024, 64); _tile_dpbusd(1, 4, 7); _tile_loadd(5, R.w[1][u], 64); _tile_dpbusd(2, 5, 6); _tile_dpbusd(3, 5, 7); }
-        _tile_stored(0, R.sum[d][0], 64); _tile_stored(1, R.sum[d + 1][0], 64); _tile_stored(2, R.sum[d][1], 64); _tile_stored(3, R.sum[d + 1][1], 64);
+        tile_zero<0>(); tile_zero<1>(); tile_zero<2>(); tile_zero<3>();
+        for (int left = any; left; left &= left - 1) {
+            const int u = __builtin_ctz(left); const int8_t *v = U.at[u] + UNIT / 2 + d * 1024; tile_load<4>(R.w[0][u], 64); tile_load<6>(v, 64); tile_whole<0, 4, 6>(); tile_load<7>(v + 1024, 64); tile_whole<1, 4, 7>(); tile_free<4>();
+            tile_load<5>(R.w[1][u], 64); tile_whole<2, 5, 6>(); tile_free<6>(); tile_whole<3, 5, 7>(); tile_free<5>(); tile_free<7>();
+        }
+        tile_out<0>(R.sum[d][0]); tile_out<1>(R.sum[d + 1][0]); tile_out<2>(R.sum[d][1]); tile_out<3>(R.sum[d + 1][1]);
     }
     BAR; tile_rows(16, 16);
     for (int r = 0; r < nq; r++) if (mask[r]) { const __m512 f = _mm512_set1_ps(part[r] * tall[r] / 65535); for (int d = 0; d < HD / 16; d++) { float *o = B.out + r * HD + 16 * d; _mm512_storeu_ps(o, _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_add_epi32(_mm512_load_si512(R.sum[d][0][r]), _mm512_slli_epi32(_mm512_load_si512(R.sum[d][1][r]), 8))), f, _mm512_loadu_ps(o))); } }
 }
+#undef TIMES
 // Many batches that are begun, over the slots of a ring. The blocks go from the newest to the oldest, with borders at multiples of SPAN: so a query's result
 // does not depend on the others.
 static void sweep(Room &R, const KV &c, Batch *b, int count) {

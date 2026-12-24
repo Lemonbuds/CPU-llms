@@ -283,23 +283,30 @@ static __attribute__((noinline)) void floats(int c, int a, int w) {
 #define _tile_dpbf16ps(c, a, w) soft::floats(c, a, w)
 #endif
 
-// The same instructions with tile numbers as template arguments. The compiler has to know that tiles read and write memory.
+// The same instructions with tile numbers as template arguments. The compiler has to know that tiles read and write memory. Eight NOPs follow each, and tile_free sets a tile to zero whose numbers nobody needs any more (without AMX it does nothing).
+// On a quiet core neither changes the time. But where somebody else uses the other half of the core, as in the cloud for most of the day, instructions for tiles that follow each other at once take up to four times as long, and with both changes half
+// of that (checks/tiles.cpp). Useful work between them serves as well as NOPs.
 #ifdef __AMX_TILE__
-template <int T> TILES_AI void tile_load(const void *p, size_t stride) { __asm__ volatile("tileloadd (%0,%1,1), %%tmm%c2" : : "r"(p), "r"(stride), "i"(T) : "memory"); }
-template <int T> TILES_AI void tile_stream(const void *p) { __asm__ volatile("tileloaddt1 (%0,%1,1), %%tmm%c2" : : "r"(p), "r"((size_t)64), "i"(T) : "memory"); }      // leaves no copy in the first-level cache
-template <int C, int A, int W> TILES_AI void tile_product() { __asm__ volatile("tdpbsud %%tmm%c2, %%tmm%c1, %%tmm%c0" : : "i"(C), "i"(A), "i"(W)); }        // C += A (int8) * W (uint8)
-template <int C, int A, int W> TILES_AI void tile_signed() { __asm__ volatile("tdpbssd %%tmm%c2, %%tmm%c1, %%tmm%c0" : : "i"(C), "i"(A), "i"(W)); }         // C += A (int8) * W (int8)
-template <int C, int A, int W> TILES_AI void tile_floats() { __asm__ volatile("tdpbf16ps %%tmm%c2, %%tmm%c1, %%tmm%c0" : : "i"(C), "i"(A), "i"(W)); }      // C (float) += A * W (BF16)
+#define TILE_NOPS "\n\t.rept 8\n\tnop\n\t.endr"
+template <int T> TILES_AI void tile_load(const void *p, size_t stride) { __asm__ volatile("tileloadd (%0,%1,1), %%tmm%c2" TILE_NOPS : : "r"(p), "r"(stride), "i"(T) : "memory"); }
+template <int T> TILES_AI void tile_stream(const void *p) { __asm__ volatile("tileloaddt1 (%0,%1,1), %%tmm%c2" TILE_NOPS : : "r"(p), "r"((size_t)64), "i"(T) : "memory"); }      // leaves no copy in the first-level cache
+template <int C, int A, int W> TILES_AI void tile_product() { __asm__ volatile("tdpbsud %%tmm%c2, %%tmm%c1, %%tmm%c0" TILE_NOPS : : "i"(C), "i"(A), "i"(W)); }        // C += A (int8) * W (uint8)
+template <int C, int A, int W> TILES_AI void tile_whole() { __asm__ volatile("tdpbusd %%tmm%c2, %%tmm%c1, %%tmm%c0" TILE_NOPS : : "i"(C), "i"(A), "i"(W)); }          // C += A (uint8) * W (int8)
+template <int C, int A, int W> TILES_AI void tile_signed() { __asm__ volatile("tdpbssd %%tmm%c2, %%tmm%c1, %%tmm%c0" TILE_NOPS : : "i"(C), "i"(A), "i"(W)); }         // C += A (int8) * W (int8)
+template <int C, int A, int W> TILES_AI void tile_floats() { __asm__ volatile("tdpbf16ps %%tmm%c2, %%tmm%c1, %%tmm%c0" TILE_NOPS : : "i"(C), "i"(A), "i"(W)); }      // C (float) += A * W (BF16)
 template <int T> TILES_AI void tile_zero() { __asm__ volatile("tilezero %%tmm%c0" : : "i"(T)); }
-template <int T> TILES_AI void tile_out(void *p) { __asm__ volatile("tilestored %%tmm%c2, (%0,%1,1)" : : "r"(p), "r"((size_t)64), "i"(T) : "memory"); tile_zero<T>(); }
+template <int T> TILES_AI void tile_free() { tile_zero<T>(); }
+template <int T> TILES_AI void tile_out(void *p) { __asm__ volatile("tilestored %%tmm%c2, (%0,%1,1)" TILE_NOPS : : "r"(p), "r"((size_t)64), "i"(T) : "memory"); tile_zero<T>(); }
 #else
 template <int T> TILES_AI void tile_load(const void *p, size_t stride) { soft::load(T, p, stride); }
 template <int T> TILES_AI void tile_stream(const void *p) { soft::load(T, p, 64); }
 template <int C, int A, int W> TILES_AI void tile_product() { soft::bytes<true, false>(C, A, W); }
+template <int C, int A, int W> TILES_AI void tile_whole() { soft::bytes<false, true>(C, A, W); }
 template <int C, int A, int W> TILES_AI void tile_signed() { soft::bytes<true, true>(C, A, W); }
 template <int C, int A, int W> TILES_AI void tile_floats() { soft::floats(C, A, W); }
 template <int T> TILES_AI void tile_zero() { soft::zero(T); }
-template <int T> TILES_AI void tile_out(void *p) { soft::store(T, p, 64); soft::zero(T); }
+template <int T> TILES_AI void tile_free() {}
+template <int T> TILES_AI void tile_out(void *p) { soft::store(T, p, 64); }
 #endif
 // All tiles have 16 rows of 64 bytes, but for those of the sums and of the first factor fewer rows can be enough. They take less time: a third less with AMX for
 // half of them with the loads, and half without AMX. Then tiles 0 and 1 are sums of a rows, with the factor in tile 4, and tiles 2 and 3 sums of b rows, with

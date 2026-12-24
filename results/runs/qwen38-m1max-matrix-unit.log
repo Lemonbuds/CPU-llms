@@ -1,0 +1,39 @@
+On an M1 Max (8 fast cores), 24 December 2026, 11 s, beside other programs.
+
+Looking up 64 numbers and adding them: as documented
+Looking up 32 pairs and adding them: as documented
+Looking up 64 numbers and multiplying them: as documented
+Counting equal bits: as documented
+Clock 3.03 GHz (1.79 to 3.17). Instructions in a nanosecond, all threads together: the middle of 5 turns and, in brackets, the best, for 1, 2, 4 and 8 threads
+loads of 128 bytes to X, first cache | 2.47 (2.83) 2.86 (3.36) 5.13 (6.78) 5.34 (5.80)
+loads of 128 bytes to Y | 2.30 (2.86) 2.39 (2.89) 4.84 (5.75) 5.72 (8.70)
+loads of 128 bytes to X and Y in turns | 2.49 (2.89) 2.39 (4.36) 5.26 (5.71) 5.38 (5.84)
+  from the second cache | 2.29 (2.48) 2.68 (3.07) 4.95 (5.41) 5.82 (7.02)
+  from memory | 0.40 (0.43) 0.52 (0.64) 0.71 (0.88) 1.10 (1.13)
+loads of 64 bytes to X, not aligned | 1.42 (1.45) 1.40 (1.45) 2.90 (3.04) 3.33 (3.56)
+stores of 128 bytes of Z | 0.78 (1.45) 0.91 (1.06) 2.02 (2.74) 2.81 (3.42)
+look-ups of 64: table X, numbers X, to X | 2.89 (2.89) 2.80 (2.97) 6.01 (6.78) 6.30 (6.46)
+look-ups of 64: table X, numbers Y, to X | 2.89 (2.90) 2.90 (3.89) 5.57 (5.80) 6.02 (7.48)
+look-ups of 64: table X, numbers Y, to X and Y | 2.90 (2.90) 2.89 (5.08) 5.80 (7.07) 5.64 (6.25)
+look-ups of 32 pairs: table X, numbers Y, to X and Y | 2.88 (2.90) 2.84 (3.26) 6.01 (6.63) 6.03 (6.44)
+64 sums z += x + y, 8 that do not wait for each other | 2.89 (2.90) 2.89 (2.91) 5.79 (6.08) 6.32 (7.06)
+  that all wait for each other | 0.70 (0.73) 1.41 (1.45) 2.78 (2.86) 3.22 (3.89)
+64 sums z += table[x] * y | 2.86 (2.90) 2.84 (5.73) 5.58 (6.50) 5.79 (7.39)
+counts of equal bits, 32 x 32 of 16, two sums in turns | 1.43 (1.45) 1.36 (1.41) 3.02 (3.12) 3.29 (3.34)
+  one sum | 0.70 (0.73) 1.42 (1.45) 2.14 (2.78) 2.86 (3.14)
+  sums of 32 bits | 0.71 (0.73) 0.71 (0.73) 1.39 (1.56) 1.65 (1.98)
+  16 x 16 of 32 bits, four sums in turns | 2.89 (2.90) 2.90 (5.43) 5.60 (6.96) 6.20 (6.30)
+  only 8 numbers of y, two sums in turns | 1.41 (1.45) 1.45 (2.81) 2.86 (3.21) 3.36 (3.72)
+products of bytes, 32 x 32, two sums in turns | 1.40 (1.45) 1.39 (1.53) 2.90 (3.63) 3.33 (3.98)
+look-ups with all their loads and sums, second cache | 1.39 (1.40) 1.49 (2.71) 3.14 (3.64) 3.25 (3.58)
+counts with all their loads, first cache | 1.44 (1.45) 1.69 (2.47) 2.81 (3.03) 3.26 (3.53)
+  second cache | 1.45 (1.45) 1.82 (1.92) 2.96 (4.62) 3.41 (4.07)
+  memory | 0.87 (0.97) 0.93 (1.21) 1.77 (2.29) 2.26 (2.93)
+  memory, with hints 8 KB ahead | 0.89 (0.96) 0.91 (1.22) 2.00 (2.60) 2.28 (2.45)
+  memory, with hints, and stores for 1 position | 0.22 (0.22) 0.41 (0.41) 0.77 (0.79) 1.29 (1.32)
+  memory, with hints, and stores for 4 positions | 0.20 (0.21) 0.30 (0.38) 0.54 (0.63) 0.66 (0.79)
+rounds: a store of Z, read by the core, its next instruction waits for that | 0.02 (0.02) 0.04 (0.04) 0.08 (0.09) 0.16 (0.16)
+the cores' own additions of 16 bytes | 11.61 (11.61) 21.39 (22.92) 44.38 (45.37) 78.79 (85.56)
+  with 4 counts among every 64 | 11.60 (11.61) 22.71 (23.05) 34.30 (44.74) 47.98 (48.44)
+  with 4 counts and all their loads, second cache, among every 256 | 11.06 (11.07) 21.97 (22.07) 42.05 (43.25) 81.56 (81.58)
+  with 8 look-ups among every 128 | 11.60 (11.61) 21.76 (23.11) 43.71 (44.81) 85.52 (87.41)
