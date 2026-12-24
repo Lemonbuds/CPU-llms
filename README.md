@@ -1,8 +1,18 @@
 # CPU-LLMs
 
-Fast inference of open language models on ordinary processors, without a graphics card. This repository holds the engines, kernels, compression methods and measurements
-of one research project, December 2026, sorted by processor and by model. We trained nothing: every gain comes from the way the work is done, from
-rounding weights by linear algebra, and from ready-made compact models.
+**Our goal: a model that writes good code and good prose, on an ordinary processor, without a graphics card, at a speed that people can work with, also with a book-length text in its context.**
+
+A 30B model is usually said to need a graphics card. On a small server without one, llama.cpp wrote only 1.6 and 2.3 tokens a second with two such models in our measurements, slower than people read. This repository holds the engines, kernels, compression methods and measurements
+that change that, from one research project of December 2026, sorted by processor and by model.
+
+## What we have reached
+
+On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, one user:
+
+- **6 to 11 times faster than llama.cpp** on the same machine with Qwen 3.8 27B, and about 8 times with Muse Glimmer 1.5 30B, against a file that fits the memory.
+- **Faster than reading speed after 130,000 tokens.** All four large models below still write 10 to 20 tokens a second on average with a long book in the context, and prose alone at 8 or more. People read about five.
+- **A 30B model in 3 bits that keeps its quality in our tests.** Lemon Drop solved 93.9% of HumanEval+; for Meta's own 4-bit weights another developer published 92.7%, measured with another program.
+- **It remembers what it read.** After a document of 127,000 to 132,000 tokens, Lemon Drop, Qwen and Inkling answered every question that a program can check: 26 of 26, 26 of 26 and 24 of 24.
 
 **One user, one request at a time, on 4 virtual cores of a server (Xeon with AMX) with 16 GB of memory:**
 
@@ -16,6 +26,20 @@ rounding weights by linear algebra, and from ready-made compact models.
 
 People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions, quality scores and
 the runs behind each number are in [docs/results.md](docs/results.md).
+
+## Why run a model this way
+
+- **No graphics card to buy or rent.** The models run in 8 to 16 GB of memory, or 24 GB for Meta's 4-bit weights.
+- **Your text stays with you.** After the download the model needs no internet connection and no account.
+- **Long documents.** Up to 131,072 tokens. Reading that much takes 18 to 55 minutes once; then the context can be saved and is loaded again in seconds.
+- **Open.** The code is under the Apache License 2.0, and the models keep the open licences of their makers.
+
+## How it works
+
+1. **The memory is the limit, so we work with it.** For every pass the processor must read all the weights that it uses. The engines compute while the weights stream in, so that little time is lost between the two.
+2. **Several words from one pass.** A small helper guesses the next words and the big model checks them all at once. Only words that the model itself would have written are kept.
+3. **Fewer bits where they cost little.** Lemon Drop has 3 bits for about half of the weights and 4 for the rest, each matrix fitted to what the 16-bit original computes. **We trained nothing.**
+4. **A long context in small numbers.** What was read is kept in 4 or 8 bits, with kernels of its own for searching it.
 
 ## Quality beside other models
 
