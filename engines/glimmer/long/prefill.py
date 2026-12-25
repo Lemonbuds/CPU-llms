@@ -2,11 +2,13 @@
 """Read a long prompt once and keep the context on disk. A run that was interrupted goes on from the last save.
 
   python prefill.py --lib libglimmer.so --weights DIR --tokens prefix.npy --dir CONTEXT [--context 131072] [--every 9600] [--spare-gb 0]
-                    [--score] [--keep 9600,38400,...] [--compact 2]
+                    [--score] [--keep 9600,38400,...] [--compact 2] [--sample 0]
 
 --spare-gb: memory left unused (for other programs). Prints the speed of every stretch between two saves.
 --score: also note how well every token was predicted from all that stands before it (CONTEXT/scores.npz, and the perplexity of every stretch): a
 check of the long context at every depth. --keep: copies of the context at these positions (multiples of --every), as CONTEXT.<position>.
+--sample 1024: the attention looks at a sample of the text in so many draws once there are 16384 tokens (src/sample.h). Behind 131,072 tokens a pass is 5% shorter
+with AMX and 17% on an M1 Max. 0: at all of it. The saved context has the same form either way.
 """
 import argparse, os, shutil, sys, time
 import numpy as np
@@ -14,9 +16,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from glimmer import Glimmer, free_memory, RESERVE
 ap = argparse.ArgumentParser()
 for n in ("lib", "weights", "tokens", "dir"): ap.add_argument("--" + n, required=True)
-ap.add_argument("--context", type=int, default=131072); ap.add_argument("--every", type=int, default=9600); ap.add_argument("--spare-gb", type=float, default=0); ap.add_argument("--exact", action="store_true"); ap.add_argument("--back", type=int, default=0); ap.add_argument("--score", action="store_true"); ap.add_argument("--keep", default=""); ap.add_argument("--compact", type=int, default=-1)
+ap.add_argument("--context", type=int, default=131072); ap.add_argument("--every", type=int, default=9600); ap.add_argument("--spare-gb", type=float, default=0); ap.add_argument("--exact", action="store_true"); ap.add_argument("--sample", type=int, default=0); ap.add_argument("--back", type=int, default=0); ap.add_argument("--score", action="store_true"); ap.add_argument("--keep", default=""); ap.add_argument("--compact", type=int, default=-1)
 a = ap.parse_args(); t = np.load(a.tokens).tolist()
-g = Glimmer(a.lib, a.weights, a.context, room=int(free_memory() - RESERVE - a.spare_gb * 2 ** 30), back=a.back, compact=a.compact); g.exact(a.exact); print(g.plan(), flush=True)
+g = Glimmer(a.lib, a.weights, a.context, room=int(free_memory() - RESERVE - a.spare_gb * 2 ** 30), back=a.back, compact=a.compact)
+g.exact(a.exact)
+if a.sample and not a.exact: g.sample(a.sample)
+print(g.plan(), flush=True)
 if os.path.exists(os.path.join(a.dir, "state.bin")):
     g.load(a.dir); print("continuing from", g.n, flush=True); assert g.tokens == t[:g.n]
 state = dict(saved=g.n, mark=g.n, time=time.time()); start = time.time(); first = g.n; g.clock()
