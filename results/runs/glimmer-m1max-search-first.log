@@ -1,0 +1,383 @@
+On an M1 Max with 8 threads, 25 December 2026, beside other programs. bench/machine.cpp, whose model of four layers is made of random numbers, and the tests of the kernels.
+
+kind 0 done, 0 wrong
+kind 1 done, 0 wrong
+kind 2 done, 0 wrong
+kind 3 done, 0 wrong
+kind 4 done, 0 wrong
+kind 5 done, 0 wrong
+kind 6 done, 0 wrong
+77 cases, 90 parts given away, 198 times from one thread to the other, 0 wrong. Blocks for up to 16, 32, 64 queries: 420, 210, 1464. Steps for the unit: 185198, for the core: 77143. Scores by the core for 4385 units; 106891 scores above the reference; 933831 weights too large for a product; 321966 units taken out of one
+made up, 19968 slots, 128 queries: squared error of the output, relative: mean 3.00e-03 worst 1.86e-02 (grids alone: 3.93e-03, 1.94e-02); log of the total's ratio 0.0060; exceptions a query 37.5; grids changed 21 times, keys at most 1.2 and values 2.4 times coarser; 2 queries with a scale of their own
+   without Apple's matrix unit 0 of 128 results differ
+   shared out: 25 parts given away, 0 of 768 results differ
+   one after the other: 10 times, 0 of 384 results differ
+with the matrix unit        4 positions,  1 threads: best  243, middle  245 ns,  245 for all together; 100% of the time on a core, 2.78 GHz, 3.7 instructions a cycle, 100% of the cycles on fast cores, 4 W
+by a sample                 4 positions,  1 threads: best  102, middle  103 ns,  103 for all together; 100% of the time on a core, 2.88 GHz, 3.8 instructions a cycle, 100% of the cycles on fast cores, 3 W
+   by the core alone        4 positions,  1 threads: best  218, middle  227 ns,  227 for all together; 100% of the time on a core, 3.04 GHz, 5.8 instructions a cycle, 100% of the cycles on fast cores, 5 W
+all slots by the core alone  4 positions,  1 threads: best  420, middle  436 ns,  436 for all together; 100% of the time on a core, 3.08 GHz, 5.2 instructions a cycle, 100% of the cycles on fast cores, 5 W
+   the products             4 positions,  1 threads: best   41, middle   42 ns,   42 for all together; 100% of the time on a core, 2.90 GHz, 2.7 instructions a cycle, 100% of the cycles on fast cores, 2 W
+with the matrix unit        4 positions,  2 threads: best  239, middle  254 ns,  127 for all together; 100% of the time on a core, 2.83 GHz, 3.5 instructions a cycle, 100% of the cycles on fast cores, 7 W
+by a sample                 4 positions,  2 threads: best  102, middle  108 ns,   54 for all together; 100% of the time on a core, 2.90 GHz, 3.7 instructions a cycle, 100% of the cycles on fast cores, 7 W
+   by the core alone        4 positions,  2 threads: best  217, middle  227 ns,  113 for all together; 100% of the time on a core, 3.05 GHz, 5.8 instructions a cycle, 100% of the cycles on fast cores, 10 W
+all slots by the core alone  4 positions,  2 threads: best  421, middle  441 ns,  221 for all together; 100% of the time on a core, 3.04 GHz, 5.1 instructions a cycle, 100% of the cycles on fast cores, 10 W
+   the products             4 positions,  2 threads: best   41, middle   42 ns,   21 for all together; 100% of the time on a core, 2.90 GHz, 2.6 instructions a cycle, 100% of the cycles on fast cores, 4 W
+with the matrix unit        4 positions,  4 threads: best  240, middle  278 ns,   69 for all together; 100% of the time on a core, 2.71 GHz, 3.4 instructions a cycle, 100% of the cycles on fast cores, 12 W
+by a sample                 4 positions,  4 threads: best  103, middle  120 ns,   30 for all together; 100% of the time on a core, 2.77 GHz, 3.5 instructions a cycle, 100% of the cycles on fast cores, 11 W
+   by the core alone        4 positions,  4 threads: best  220, middle  227 ns,   57 for all together; 100% of the time on a core, 3.06 GHz, 5.8 instructions a cycle, 100% of the cycles on fast cores, 21 W
+all slots by the core alone  4 positions,  4 threads: best  425, middle  442 ns,  111 for all together; 100% of the time on a core, 3.05 GHz, 5.1 instructions a cycle, 100% of the cycles on fast cores, 20 W
+   the products             4 positions,  4 threads: best   41, middle   80 ns,   20 for all together; 99% of the time on a core, 2.70 GHz, 1.6 instructions a cycle, 82% of the cycles on fast cores, 5 W
+with the matrix unit        4 positions,  8 threads: best  269, middle  295 ns,   37 for all together; 98% of the time on a core, 2.61 GHz, 3.1 instructions a cycle, 94% of the cycles on fast cores, 19 W
+by a sample                 4 positions,  8 threads: best  111, middle  142 ns,   18 for all together; 98% of the time on a core, 2.67 GHz, 3.0 instructions a cycle, 99% of the cycles on fast cores, 17 W
+   by the core alone        4 positions,  8 threads: best  227, middle  228 ns,   28 for all together; 98% of the time on a core, 2.95 GHz, 5.6 instructions a cycle, 94% of the cycles on fast cores, 38 W
+all slots by the core alone  4 positions,  8 threads: best  440, middle  449 ns,   56 for all together; 97% of the time on a core, 2.91 GHz, 4.9 instructions a cycle, 93% of the cycles on fast cores, 35 W
+   the products             4 positions,  8 threads: best   47, middle  130 ns,   16 for all together; 97% of the time on a core, 2.55 GHz, 0.8 instructions a cycle, 83% of the cycles on fast cores, 7 W
+with the matrix unit        1 positions,  8 threads: best  426, middle  552 ns,   69 for all together; 98% of the time on a core, 2.59 GHz, 2.8 instructions a cycle, 92% of the cycles on fast cores, 17 W
+by a sample                 1 positions,  8 threads: best  255, middle  299 ns,   37 for all together; 98% of the time on a core, 2.61 GHz, 3.5 instructions a cycle, 91% of the cycles on fast cores, 17 W
+with the matrix unit        2 positions,  8 threads: best  294, middle  330 ns,   41 for all together; 98% of the time on a core, 2.58 GHz, 3.3 instructions a cycle, 92% of the cycles on fast cores, 20 W
+by a sample                 2 positions,  8 threads: best  150, middle  166 ns,   21 for all together; 98% of the time on a core, 2.60 GHz, 3.6 instructions a cycle, 90% of the cycles on fast cores, 18 W
+with the matrix unit        8 positions,  8 threads: best  263, middle  281 ns,   35 for all together; 98% of the time on a core, 2.58 GHz, 3.1 instructions a cycle, 91% of the cycles on fast cores, 19 W
+by a sample                 8 positions,  8 threads: best   99, middle  133 ns,   17 for all together; 98% of the time on a core, 2.61 GHz, 2.7 instructions a cycle, 92% of the cycles on fast cores, 15 W
+with the matrix unit       16 positions,  8 threads: best  248, middle  265 ns,   33 for all together; 96% of the time on a core, 2.57 GHz, 3.1 instructions a cycle, 90% of the cycles on fast cores, 18 W
+by a sample                16 positions,  8 threads: best   87, middle  106 ns,   13 for all together; 96% of the time on a core, 2.58 GHz, 2.5 instructions a cycle, 85% of the cycles on fast cores, 14 W
+                           a query took 0.22 slots of less than a lot in a unit
+   its sums from 1 of 64    1 positions,  8 threads: best  465, middle  567 ns,   71 for all together; 99% of the time on a core, 2.67 GHz, 2.8 instructions a cycle, 99% of the cycles on fast cores, 18 W
+   its sums from 6 of 64    1 positions,  8 threads: best  466, middle  565 ns,   71 for all together; 99% of the time on a core, 2.67 GHz, 2.8 instructions a cycle, 99% of the cycles on fast cores, 18 W
+   its sums from 12 of 64   1 positions,  8 threads: best  446, middle  567 ns,   71 for all together; 99% of the time on a core, 2.66 GHz, 2.8 instructions a cycle, 99% of the cycles on fast cores, 18 W
+   its sums from 18 of 64   1 positions,  8 threads: best  460, middle  567 ns,   71 for all together; 99% of the time on a core, 2.65 GHz, 2.8 instructions a cycle, 99% of the cycles on fast cores, 19 W
+   its sums from 24 of 64   1 positions,  8 threads: best  457, middle  563 ns,   70 for all together; 97% of the time on a core, 2.59 GHz, 2.8 instructions a cycle, 94% of the cycles on fast cores, 18 W
+   its sums from 32 of 64   1 positions,  8 threads: best  472, middle  568 ns,   71 for all together; 97% of the time on a core, 2.57 GHz, 2.8 instructions a cycle, 93% of the cycles on fast cores, 18 W
+   its sums from 65 of 64   1 positions,  8 threads: best  552, middle  637 ns,   80 for all together; 97% of the time on a core, 2.54 GHz, 2.9 instructions a cycle, 92% of the cycles on fast cores, 20 W
+   its sums from 1 of 64    2 positions,  8 threads: best  292, middle  323 ns,   40 for all together; 98% of the time on a core, 2.58 GHz, 3.3 instructions a cycle, 92% of the cycles on fast cores, 19 W
+   its sums from 6 of 64    2 positions,  8 threads: best  285, middle  325 ns,   41 for all together; 97% of the time on a core, 2.59 GHz, 3.3 instructions a cycle, 93% of the cycles on fast cores, 19 W
+   its sums from 12 of 64   2 positions,  8 threads: best  290, middle  330 ns,   41 for all together; 98% of the time on a core, 2.58 GHz, 3.3 instructions a cycle, 92% of the cycles on fast cores, 20 W
+   its sums from 18 of 64   2 positions,  8 threads: best  307, middle  340 ns,   42 for all together; 97% of the time on a core, 2.57 GHz, 3.2 instructions a cycle, 92% of the cycles on fast cores, 20 W
+   its sums from 24 of 64   2 positions,  8 threads: best  322, middle  350 ns,   44 for all together; 97% of the time on a core, 2.56 GHz, 3.3 instructions a cycle, 92% of the cycles on fast cores, 20 W
+   its sums from 32 of 64   2 positions,  8 threads: best  337, middle  365 ns,   46 for all together; 97% of the time on a core, 2.54 GHz, 3.2 instructions a cycle, 91% of the cycles on fast cores, 21 W
+   its sums from 65 of 64   2 positions,  8 threads: best  425, middle  457 ns,   57 for all together; 98% of the time on a core, 2.52 GHz, 3.3 instructions a cycle, 91% of the cycles on fast cores, 22 W
+   its sums from 1 of 64    4 positions,  8 threads: best  263, middle  292 ns,   36 for all together; 98% of the time on a core, 2.60 GHz, 3.1 instructions a cycle, 93% of the cycles on fast cores, 19 W
+   its sums from 6 of 64    4 positions,  8 threads: best  264, middle  291 ns,   36 for all together; 97% of the time on a core, 2.59 GHz, 3.1 instructions a cycle, 92% of the cycles on fast cores, 19 W
+   its sums from 12 of 64   4 positions,  8 threads: best  273, middle  297 ns,   37 for all together; 99% of the time on a core, 2.66 GHz, 3.2 instructions a cycle, 100% of the cycles on fast cores, 21 W
+   its sums from 18 of 64   4 positions,  8 threads: best  285, middle  306 ns,   38 for all together; 99% of the time on a core, 2.65 GHz, 3.2 instructions a cycle, 100% of the cycles on fast cores, 21 W
+   its sums from 24 of 64   4 positions,  8 threads: best  283, middle  315 ns,   39 for all together; 99% of the time on a core, 2.64 GHz, 3.2 instructions a cycle, 100% of the cycles on fast cores, 22 W
+   its sums from 32 of 64   4 positions,  8 threads: best  313, middle  331 ns,   41 for all together; 99% of the time on a core, 2.62 GHz, 3.3 instructions a cycle, 98% of the cycles on fast cores, 22 W
+   its sums from 65 of 64   4 positions,  8 threads: best  427, middle  442 ns,   55 for all together; 98% of the time on a core, 2.55 GHz, 3.4 instructions a cycle, 94% of the cycles on fast cores, 23 W
+making the model
+8 threads, checksum fd83d7297a3709ed, step by step 9589 32bc f15d 7d49 81e3 09ed
+the parts of the weights: before the attention, after it, gate and up, down
+reading, 96 tokens a pass, after 131008 tokens: 193.2 ms (weights 115.4 = 15.8 + 6.0 + 67.9 + 25.5, attention 75.8, rest 2.0); 52 layers 2502 ms, at best 2463, 38 tokens a second; 98% of the time on a core, 2.67 GHz, 2.5 instructions a cycle, 98% of the cycles on fast cores, 18 W
+ 1 positions a pass: 17.1 ms (weights 8.8 = 1.1 + 0.5 + 4.8 + 2.5, attention 2.4, output matrix 5.8, rest 0.1); 52 layers 154 ms, at best 146; 96% of the time on a core, 2.95 GHz, 2.3 instructions a cycle, 98% of the cycles on fast cores, 20 W
+ 4 positions a pass: 19.5 ms (weights 9.4 = 1.2 + 0.6 + 5.0 + 2.6, attention 3.7, output matrix 6.2, rest 0.1); 52 layers 179 ms, at best 171; 97% of the time on a core, 2.86 GHz, 4.4 instructions a cycle, 99% of the cycles on fast cores, 28 W
+ 8 positions a pass: 33.0 ms (weights 15.4 = 1.9 + 0.9 + 8.2 + 4.3, attention 7.0, output matrix 10.4, rest 0.2); 52 layers 305 ms, at best 293; 98% of the time on a core, 2.82 GHz, 4.6 instructions a cycle, 99% of the cycles on fast cores, 29 W
+16 positions a pass: 62.2 ms (weights 28.9 = 3.6 + 1.7 + 15.4 + 8.1, attention 13.0, output matrix 20.0, rest 0.4); 52 layers 570 ms, at best 550; 98% of the time on a core, 2.83 GHz, 4.6 instructions a cycle, 98% of the cycles on fast cores, 29 W
+32 positions a pass: 106.7 ms (weights 45.8 = 6.3 + 2.4 + 27.3 + 9.9, attention 25.5, output matrix 34.7, rest 0.7); 52 layers 970 ms, at best 952; 98% of the time on a core, 2.67 GHz, 2.5 instructions a cycle, 99% of the cycles on fast cores, 18 W
+ 1 positions a pass, by a sample: 17.3 ms (weights 8.8 = 1.1 + 0.5 + 4.7 + 2.5, attention 2.6, output matrix 5.8, rest 0.1); 52 layers 156 ms, at best 140; 95% of the time on a core, 2.90 GHz, 2.4 instructions a cycle, 93% of the cycles on fast cores, 19 W
+ 4 positions a pass, by a sample: 21.4 ms (weights 10.7 = 1.3 + 0.7 + 5.5 + 3.1, attention 3.9, output matrix 6.7, rest 0.2); 52 layers 199 ms, at best 177; 95% of the time on a core, 2.74 GHz, 4.3 instructions a cycle, 92% of the cycles on fast cores, 23 W
+ 8 positions a pass, by a sample: 34.3 ms (weights 16.8 = 2.1 + 1.0 + 8.9 + 4.7, attention 6.1, output matrix 11.1, rest 0.3); 52 layers 313 ms, at best 277; 97% of the time on a core, 2.74 GHz, 4.7 instructions a cycle, 96% of the cycles on fast cores, 26 W
+16 positions a pass, by a sample: 66.6 ms (weights 33.4 = 4.1 + 2.0 + 17.4 + 9.7, attention 10.6, output matrix 22.1, rest 0.5); 52 layers 601 ms, at best 555; 97% of the time on a core, 2.75 GHz, 4.5 instructions a cycle, 91% of the cycles on fast cores, 26 W
+checksum with the passes by a sample e5e0b51b3fbd62c8
+reading, 96 tokens a pass, by a sample, after 131296 tokens: 179.0 ms (weights 117.4 = 16.2 + 6.0 + 69.4 + 26.1, attention 59.1, rest 2.6); 52 layers 2340 ms, at best 2198, 41 tokens a second; 96% of the time on a core, 2.65 GHz, 2.5 instructions a cycle, 93% of the cycles on fast cores, 16 W
+ 4 positions a pass, weights by the matrix unit: 62.2 ms (weights 34.3 = 4.6 + 1.9 + 19.2 + 8.7, attention 3.9, output matrix 23.8, rest 0.2); 52 layers 526 ms, at best 514; 96% of the time on a core, 2.65 GHz, 1.7 instructions a cycle, 96% of the cycles on fast cores, 13 W
+ 8 positions a pass, weights by the matrix unit: 71.6 ms (weights 37.3 = 5.0 + 2.0 + 21.3 + 8.9, attention 8.0, output matrix 26.0, rest 0.3); 52 layers 622 ms, at best 586; 96% of the time on a core, 2.62 GHz, 1.9 instructions a cycle, 92% of the cycles on fast cores, 13 W
+16 positions a pass, weights by the matrix unit: 85.1 ms (weights 40.9 = 5.6 + 2.1 + 23.9 + 9.2, attention 13.9, output matrix 29.8, rest 0.5); 52 layers 752 ms, at best 710; 96% of the time on a core, 2.65 GHz, 2.1 instructions a cycle, 96% of the cycles on fast cores, 15 W
+4 positions a pass, all of the four layers in ms, middle and best: with barriers 27.9 and 21.4, in stages 22.6 and 19.8
+lots of the long search in 6 ways, the same results, one pass after the other; 52 layers, ms: middle and best of 60 passes, and in how many of 10 rounds the middle was below the first way's
+positions a pass                                1                    4                    8                   16
+32 queries                      165.3   145.2  0    212.3   175.9  0    354.1   299.9  0    641.1   549.0  0
+64                              164.7   145.9  8    218.6   171.4  3    356.5   288.5  4    648.8   553.4  5
+64, four parts                  159.1   144.6  7    212.9   171.2  4    342.4   297.8  9    615.7   544.4  9
+64, eight parts                 161.4   146.2  8    211.3   172.4  3    344.5   289.9  8    624.9   544.2  7
+32, four parts                  161.3   147.3  9    206.2   175.3  5    340.4   298.9  8    623.8   553.6  9
+64, eight, patience 1.5         160.9   146.4  9    214.1   174.2  2    341.8   294.9 10    636.5   548.3  7
+1 positions a pass: 18156 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             0             0       1       3          0          3
+  norm                   8            15      17      20          0         14
+  q, g, k, v             4          1023    1049    1072          4         50
+  keys and values        4             2       3       6          0          6
+  attention, window      3           672     713     759         81        316
+  attention, long        1          1318    1359    1403         17        470
+  its end                1             3       3       4          0          2
+  o                      4           472     486     504          2         39
+  squares                7             7       8      11          0          6
+  sum                    7            14      16      18          0         10
+  gate and up            4          4614    4664    4719         88        134
+  down                   4          2285    2329    2381         58        128
+  output matrix          1          5766    5846    5882         22         41
+  best words             1             0       2       7          0         10
+4 positions a pass: 22690 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             3      14      87          0          2
+  norm                   9            31      33      39          0         26
+  q, g, k, v             4          1144    1204    1253         16         91
+  keys and values        4             2       3       8          0          7
+  attention, window      3           781     833     954        117        381
+  attention, long        1          2769    2821    2930         59        916
+  its end                1             7       7       8          0          2
+  o                      4           566     586     647         10         83
+  squares                8            12      12      13          0          8
+  sum                    8            42      50      81          0         24
+  gate and up            4          5151    5264    5397        347         95
+  down                   4          2577    2624    2664         53        185
+  output matrix          1          6532    6566    6582         19         62
+  best words             1             4       8      14          0          8
+8 positions a pass: 35007 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             5       6       7          0         12
+  norm                   9            48      60      97          0         67
+  q, g, k, v             4          1909    1934    1970         20        107
+  keys and values        4             2       4      10          0          9
+  attention, window      3          1446    1493    1555         52        351
+  attention, long        1          5261    5309    5382         18        274
+  its end                1            13      13      14          0          2
+  o                      4           870     903    1002          9        106
+  squares                8            17      18      21          0         10
+  sum                    8            77      84      95          0         48
+  gate and up            4          8201    8299    8520        323        137
+  down                   4          3997    4131    4236         62        269
+  output matrix          1         10467   10551   10603         33         84
+  best words             1            12      14      15          0          8
+reading, 96 tokens a pass: 200229 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1            44      56      70          0          8
+  norm                   9           335     495    1066         63         65
+  q, g, k, v             4         13462   14736   15152        554        405
+  keys and values        4             8      23      54          0         48
+  attention, window      3         12389   12702   13140       1141        507
+  attention, long        6         60063   60602   60886        251       1281
+  its end                6           136     146     157          0         25
+  o                      4          5323    5597    5889        186        248
+  squares                7           174     206     249         16         38
+  sum                    8           666     810    1057         22        243
+  gate and up            4         67127   67422   68034        421        478
+  down                   4         23080   23822   25077        915        638
+  output matrix          1          5616    5816    5883          5         25
+  best words             1             0       2      12          0          9
+1 positions a pass, by a sample: 17242 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             0       1       1          0          1
+  norm                   8            15      17      20          0         10
+  q, g, k, v             4          1005    1065    1156          3         44
+  keys and values        4             2       3       6          0          6
+  attention, window      3           650     683     743         39        204
+  a sample's queries      1            37      41      45          1         16
+  the sample             1           748     779     810         44        151
+  its end                1             3       4       4          0          1
+  o                      4           470     487     511          1         30
+  squares                8             7       8      10          0          5
+  sum                    8            13      15      17          0          7
+  gate and up            4          4598    4670    4740         45         83
+  down                   4          2274    2317    2388         16        133
+  output matrix          1          5765    5805    5824          5         30
+  best words             1             1       2       7          0         10
+4 positions a pass, by a sample: 23137 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             2       3       4          0          2
+  norm                   8            31      43     109          0         99
+  q, g, k, v             4          1194    1287    1420         24         79
+  keys and values        4             2       3       7          0          8
+  attention, window      3           794     883     945        146        350
+  a sample's queries      1            45      56      77          5         35
+  the sample             1          1883    1950    2100        204        390
+  its end                1             9      10      15          0          3
+  o                      4           573     620     675         25         96
+  squares                7            12      13      16          0          8
+  sum                    7            42      47      56          0         37
+  gate and up            4          5422    5753    6099        448         77
+  down                   4          2700    2832    2996         92        188
+  output matrix          1          6856    6934    6978         27         66
+  best words             1             5       9      16          0          9
+8 positions a pass, by a sample: 35997 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             5       7      12          0          3
+  norm                   8            47      53      75          0         50
+  q, g, k, v             4          1955    2009    2082         34        117
+  keys and values        4             2       4      10          0          8
+  attention, window      3          1491    1566    1698         94        452
+  a sample's queries      1            77     101     126          8         61
+  the sample             1          3419    3545    3667        129        315
+  its end                1            17      19      20          0          6
+  o                      4           930     994    1114         19        117
+  squares                7            17      18      20          0         11
+  sum                    7            81      87      95          0         57
+  gate and up            4          8667    8989    9269        593        106
+  down                   4          4268    4375    4573        110        293
+  output matrix          1         11095   11221   11264         48         85
+  best words             1            14      18      29          0         17
+reading, 96 tokens a pass, by a sample: 178260 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1            44      69     171          0          4
+  norm                   9           316     433     470         67        216
+  q, g, k, v             4         14813   15460   15934        492        451
+  keys and values        3             8      24      49          0         52
+  attention, window      3         12542   13670   14924       2267        483
+  a sample's queries      6          1262    1532    2673        116        253
+  the sample             6         28115   28912   30310       1306       2329
+  its end                6           175     196     215          2         35
+  o                      4          5635    5814    6068        171        291
+  squares                7           184     222     282         24         58
+  sum                    8           640     855    1301        137        458
+  gate and up            4         67290   68480   69210       1403        480
+  down                   4         22880   23776   24302        730       1039
+  output matrix          1          5634    5756    5844          2         44
+  best words             1             0       2      12          0         10
+making the model
+8 threads, checksum 63a620752822edc3, step by step 0799 7cfc b0fe 695e cb8d edc3
+the parts of the weights: before the attention, after it, gate and up, down
+reading, 96 tokens a pass, after 131008 tokens: 225.8 ms (weights 128.8 = 16.5 + 6.3 + 74.6 + 32.3, attention 94.2, rest 2.9); 52 layers 2931 ms, at best 2818, 33 tokens a second; 94% of the time on a core, 2.58 GHz, 2.8 instructions a cycle, 87% of the cycles on fast cores, 16 W
+ 1 positions a pass: 36.4 ms (weights 18.9 = 2.2 + 1.0 + 11.9 + 3.6, attention 4.2, output matrix 6.1, rest 7.2); 52 layers 408 ms, at best 155; 93% of the time on a core, 2.85 GHz, 1.7 instructions a cycle, 90% of the cycles on fast cores, 15 W
+ 4 positions a pass: 47.3 ms (weights 23.3 = 3.7 + 1.4 + 13.8 + 4.3, attention 7.6, output matrix 10.5, rest 5.9); 52 layers 487 ms, at best 436; 94% of the time on a core, 2.82 GHz, 2.3 instructions a cycle, 88% of the cycles on fast cores, 17 W
+ 8 positions a pass: 60.4 ms (weights 28.5 = 4.2 + 1.6 + 16.4 + 5.8, attention 10.8, output matrix 14.0, rest 7.2); 52 layers 613 ms, at best 559; 99% of the time on a core, 2.82 GHz, 3.0 instructions a cycle, 89% of the cycles on fast cores, 22 W
+16 positions a pass: 91.1 ms (weights 42.8 = 6.0 + 2.5 + 23.8 + 10.4, attention 18.5, output matrix 23.8, rest 6.0); 52 layers 905 ms, at best 784; 97% of the time on a core, 2.81 GHz, 3.5 instructions a cycle, 88% of the cycles on fast cores, 24 W
+32 positions a pass: 146.4 ms (weights 62.7 = 8.3 + 4.2 + 33.1 + 16.6, attention 32.8, output matrix 46.7, rest 4.2); 52 layers 1350 ms, at best 1242; 99% of the time on a core, 2.70 GHz, 3.0 instructions a cycle, 91% of the cycles on fast cores, 20 W
+ 1 positions a pass, by a sample: 39.1 ms (weights 19.8 = 2.6 + 1.2 + 12.8 + 3.7, attention 4.1, output matrix 6.6, rest 8.6); 52 layers 425 ms, at best 375; 89% of the time on a core, 2.84 GHz, 1.7 instructions a cycle, 88% of the cycles on fast cores, 14 W
+ 4 positions a pass, by a sample: 44.3 ms (weights 23.1 = 3.6 + 1.3 + 13.7 + 4.2, attention 5.8, output matrix 9.9, rest 5.5); 52 layers 453 ms, at best 413; 97% of the time on a core, 2.85 GHz, 2.4 instructions a cycle, 90% of the cycles on fast cores, 18 W
+ 8 positions a pass, by a sample: 56.1 ms (weights 28.3 = 3.8 + 1.4 + 16.6 + 5.8, attention 7.9, output matrix 13.3, rest 6.6); 52 layers 565 ms, at best 504; 101% of the time on a core, 2.85 GHz, 3.1 instructions a cycle, 90% of the cycles on fast cores, 23 W
+16 positions a pass, by a sample: 81.6 ms (weights 41.3 = 5.3 + 2.4 + 22.7 + 9.6, attention 12.0, output matrix 22.1, rest 6.2); 52 layers 782 ms, at best 692; 103% of the time on a core, 2.86 GHz, 3.5 instructions a cycle, 91% of the cycles on fast cores, 26 W
+checksum with the passes by a sample 3528c35277384376
+reading, 96 tokens a pass, by a sample, after 131296 tokens: 210.4 ms (weights 142.5 = 19.0 + 8.9 + 75.0 + 40.5, attention 63.1, rest 4.8); 52 layers 2714 ms, at best 2685, 35 tokens a second; 100% of the time on a core, 2.60 GHz, 2.7 instructions a cycle, 87% of the cycles on fast cores, 16 W
+ 4 positions a pass, weights by the matrix unit: 65.6 ms (weights 39.9 = 5.0 + 3.8 + 21.3 + 9.8, attention 6.7, output matrix 13.9, rest 5.1); 52 layers 696 ms, at best 613; 101% of the time on a core, 2.66 GHz, 2.0 instructions a cycle, 89% of the cycles on fast cores, 14 W
+ 8 positions a pass, weights by the matrix unit: 76.5 ms (weights 43.0 = 5.2 + 3.6 + 23.1 + 10.8, attention 10.1, output matrix 18.0, rest 5.4); 52 layers 761 ms, at best 728; 104% of the time on a core, 2.67 GHz, 2.3 instructions a cycle, 90% of the cycles on fast cores, 17 W
+16 positions a pass, weights by the matrix unit: 98.5 ms (weights 49.7 = 6.6 + 3.5 + 26.0 + 13.0, attention 17.9, output matrix 25.8, rest 5.1); 52 layers 953 ms, at best 886; 101% of the time on a core, 2.68 GHz, 2.6 instructions a cycle, 90% of the cycles on fast cores, 18 W
+4 positions a pass, all of the four layers in ms, middle and best: with barriers 31.4 and 21.8, in stages 26.6 and 21.9
+reading, all of the four layers in ms, middle and best: weights from tables by the cores alone 260.3 and 243.7, by the matrix unit too 230.4 and 219.6
+lots of the long search in 6 ways, the same results, one pass after the other; 52 layers, ms: middle and best of 60 passes, and in how many of 10 rounds the middle was below the first way's
+positions a pass                                1                    4                    8                   16
+32 queries                      154.0   127.6  0    237.9   195.3  0    378.6   317.1  0    649.2   566.7  0
+64                              145.6   127.5  6    239.9   194.7  4    382.1   319.7  3    630.0   561.8  8
+64, four parts                  147.4   128.8  9    238.0   193.8  5    367.7   320.3  8    625.3   559.9  7
+64, eight parts                 148.4   127.8  6    241.8   192.7  6    369.5   319.6  8    620.6   559.1  9
+32, four parts                  145.0   127.5  9    233.1   199.1  7    370.4   323.5  7    618.7   557.1 10
+64, eight, patience 1.5         148.0   128.8  7    238.7   193.0  6    368.0   317.5  7    613.7   558.8 10
+1 positions a pass: 15825 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             1       1       2          0          1
+  norm                   9            15      16      19          0          8
+  q, g, k, v             4           877     950    1018          7         49
+  keys and values        4             2       3       6          0          4
+  attention, window      3           649     670     705         30        192
+  attention, long        1          1245    1307    1361          7        165
+  its end                1             3       3       4          0          1
+  o                      4           470     482     494          0         27
+  squares                8             9      10      11          0          5
+  sum                    8            14      15      17          0          6
+  gate and up            4          4058    4100    4178        128         72
+  down                   4          2086    2167    2300          6         55
+  output matrix          1          5133    5155    5172          6         32
+  best words             1             1       2       3          0         11
+4 positions a pass: 28015 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             2       3       4          0          1
+  norm                   8            31      52     132          0         22
+  q, g, k, v             4          1587    1641    1703         31         86
+  keys and values        4             2       3       7          0          5
+  attention, window      3           798     851     948        124        348
+  attention, long        1          2786    2918    3025         68       1008
+  its end                1             8      10      14          0          5
+  o                      4           554     607     759         10         68
+  squares                7            22      25      26          0         12
+  sum                    7            41      46      56          0         23
+  gate and up            4          7105    7156    7226        481        148
+  down                   4          2887    3040    3266         35         99
+  output matrix          1          8605    8737    8810         50         59
+  best words             1             4       9      14          0          7
+8 positions a pass: 42241 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             4       6       8          0          2
+  norm                   8            48      52      69          0         58
+  q, g, k, v             4          2301    2470    2679         48        155
+  keys and values        4             2       4       9          0          8
+  attention, window      3          1495    1584    1747        111        437
+  attention, long        1          5725    5858    5957         46        407
+  its end                1            11      13      15          0          3
+  o                      4           899     965    1060         18        112
+  squares                7            42      44      47          0         19
+  sum                    8            77      84      90          0         53
+  gate and up            4         10517   10674   10896        700        142
+  down                   4          4540    4731    4978         62        147
+  output matrix          1         12771   12812   12866         97         89
+  best words             1            13      15      19          0          6
+reading, 96 tokens a pass: 231057 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1            35     127     624          0          5
+  norm                   9           368     419     475         72        145
+  q, g, k, v             4         14746   15227   16390        897        354
+  keys and values        4             9      24      44          0         37
+  attention, window      3         11978   12776   13743       1879       1242
+  attention, long        6         66065   67867   69459        900       7594
+  its end                6           138     149     174          1         36
+  o                      4          5395    5662    6010        279        190
+  squares                7           209     416     579         25        121
+  sum                    8           549     733     826         18        225
+  gate and up            4         69079   71966   75134       7218        462
+  down                   4         22223   26631   29770       1301        429
+  output matrix          1          4458    5331    5591         16         44
+  best words             1             0       3      15          0         16
+1 positions a pass, by a sample: 16614 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             0             0       1       2          0          1
+  norm                   8            15      16      18          0         12
+  q, g, k, v             4           941    1059    1217         10         53
+  keys and values        4             2       3       5          0          4
+  attention, window      3           630     686     779         54        246
+  a sample's queries      1            55      62      73          3         29
+  the sample             1           736     829     948         89        300
+  its end                1             3       4       4          0          1
+  o                      4           465     476     487          1         28
+  squares                8            10      11      13          0         10
+  sum                    8            14      15      16          0          9
+  gate and up            4          4091    4285    4377        215         77
+  down                   4          2051    2165    2250         11         67
+  output matrix          1          5196    5258    5306          7         47
+  best words             1             1       2       4          0         12
+4 positions a pass, by a sample: 23297 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             2       8      40          0         34
+  norm                   9            29      31      34          0         18
+  q, g, k, v             4          1435    1493    1598         14         80
+  keys and values        4             2       3       7          0          6
+  attention, window      3           772     793     830         47        253
+  a sample's queries      1            89     121     204          4         47
+  the sample             1          1621    1742    2048         54        271
+  its end                1             8       9      10          0          2
+  o                      4           517     532     546          4         58
+  squares                8            22      24      29          0         12
+  sum                    8            41      44      50          0         16
+  gate and up            4          6243    6353    6443        219        117
+  down                   4          2699    2768    2861         15         77
+  output matrix          1          7691    7774    7815         28         46
+  best words             1             2       7      12          0          6
+8 positions a pass, by a sample: 36253 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1             5       7       8          0          3
+  norm                   9            45      48      51          0         26
+  q, g, k, v             4          2157    2227    2301         14        110
+  keys and values        4             2       4      11          0          9
+  attention, window      3          1462    1508    1622         32        259
+  a sample's queries      1           154     182     273          7         51
+  the sample             1          3242    3320    3416         63        362
+  its end                1            17      18      19          0          3
+  o                      4           823     865     952          4         81
+  squares                8            40      46      62          0         16
+  sum                    8            76      85      96          0         38
+  gate and up            4          9349    9587    9768        293        183
+  down                   4          4218    4355    4459         19        132
+  output matrix          1         11895   11928   11946        102         68
+  best words             1             7      12      16          0          4
+reading, 96 tokens a pass, by a sample: 207040 microseconds a pass of the four layers
+                    stages    work: least    mean    most      again    waiting
+  embeddings             1            41      62     103          0          3
+  norm                   9           358     654    2278         81        170
+  q, g, k, v             4         13251   15344   16585       1051        636
+  keys and values        4             1      61     307          0        310
+  attention, window      3         11827   13168   16028       2487       2045
+  a sample's queries      6          2207    4539   14187        541       1229
+  the sample             6         28799   32151   36346       3315       3132
+  its end                6            51     190     245          2         34
+  o                      4          5400    6061    6863        221        311
+  squares                8           274     420     541         40        173
+  sum                    8           438     679     844         20        267
+  gate and up            4         69753   73414   86597       6603        216
+  down                   4         20996   28055   32390       1347        363
+  output matrix          1          3794    5363    5983         38         54
+  best words             1             0       2       7          0         11

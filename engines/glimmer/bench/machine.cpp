@@ -3,16 +3,23 @@
 //
 //   g++ -O3 -std=c++17 -march=native -Isrc bench/machine.cpp -o machine -lpthread
 //   clang++ -O3 -std=c++20 -mcpu=apple-m1 -DTHREADS=8 -Isrc bench/machine.cpp -o machine          a Mac with eight fast cores
-//   ./machine DIR [CONTEXT [4]]     DIR: a new directory for the model, 1.5 GB, and the program takes as much memory. CONTEXT: tokens before the passes
-//                                   that are timed, 4,096 if not given, 131072 for a long document; 0: the checksum only. 4: a new model gets 4 bits for
-//                                   every weight, as Meta's INT4 weights have, instead of the 3 and 4 bits of the 3-bit set
+//   ./machine DIR [CONTEXT [KIND]]  DIR: a new directory for the model, 1.5 GB, and the program takes as much memory. CONTEXT: tokens before the passes
+//                                   that are timed, 4,096 if not given, 131072 for a long document; 0: the checksum only. KIND, for a new model: 4 gives 4 bits
+//                                   to every weight, as Meta's INT4 weights have, instead of the 3 and 4 bits of the 3-bit set, t the same mixture in trellis codes
+//
+// Behind 16,384 tokens or more some passes come once more with the attention by a sample of the context (src/sample.h, an option of the engine), and a second
+// checksum of all passes up to there. A query takes 2.5 times as many slots as real ones do, because the made-up weights are spread evenly.
 //
 // Behind the times of a kind of passes stands what the system counted meanwhile (counters.h). `bench/kernel_speed clock` shows how long the cores keep their clock.
 //
 // Without a matrix unit of AMX's kind the passes go in stages (src/free_pass.h). -DSTAGES=0 takes barriers instead; the program ends with passes of both kinds in turn.
 //
-// With -DTIMED it also prints, for passes of 4 positions and for reading, how long the threads work in each kind of stage and how long they wait there, or the same
-// for each barrier of engine.cpp.
+// With -DIN_TURN it ends with passes in several ways, one after the other, which is the fair comparison beside other programs, whose share of the computer changes all the
+// time: on Apple's processors the attention of the local layers in shared steps or not, 25 seconds, behind 16,384 tokens or more the search of the old slots in larger or smaller
+// lots, 40 seconds, and with -DEXTRA=2 two more threads that help or rest, 20 seconds.
+//
+// With -DTIMED it also prints, for passes of 1, 4 and 8 positions and for reading, how long the threads work in each kind of stage and how long they wait there, or the
+// same for each barrier of engine.cpp.
 //
 // Four layers are the least with all kinds of attention, and 13 times their time is that of the 52 layers. The drafter is left out: it has a tenth of the
 // target's weights. With another number of threads sums are added in another order, so the checksum belongs to -DTHREADS. DIR may also be a real model.
@@ -29,12 +36,12 @@ enum { TOKENS = 4096 };                                                         
 
 struct Model {
     std::string dir;
-    bool four;                                                                    // 4 bits for every weight
+    char kind;                                                                    // '4': 4 bits for every weight, 't': the mixture of 3 and 4 bits in trellis codes
     FILE *index, *data;
     size_t at = 0;
     uint64_t state = 88172645463325252ull;
 
-    Model(const std::string &d, bool four_) : dir(d), four(four_) {
+    Model(const std::string &d, char k) : dir(d), kind(k) {
         mkdir(d.c_str(), 0755);
         index = file("index.new"), data = file("weights.bin");
         fprintf(index, "layers 4\nfile weights.bin\n");
@@ -63,14 +70,15 @@ struct Model {
         std::unique_ptr<uint8_t[]> room(new uint8_t[cells / 8 * 5 + (1 << 20)]);
         size_t gap, side, records, n;
         double square = 0;                                                        // of a weight, in units of the scale
-        for (int i = 0; i < 128; i++) square += pow(PAIR_VALUES[i] - (int)ZERO, 2) / 128;
         if (code == PACKED) square = 21.25;                                       // sixteen equal steps around 0
+        else if (code == BOOK) for (int i = 0; i < 128; i++) square += pow(PAIR_VALUES[i] - (int)ZERO, 2) / 128;
+        else for (int row = 0; row < 2; row++) for (int n = 0; n < 32; n += 16) for (int i = 0; i < 64; i++) square += pow(trellis_number(code, row, n, code == TRELLIS4 ? i % 16 * 17 : i), 2) / 128;
         const std::vector<uint16_t> scale(groups, _cvtss_sh((float)(1 / sqrt(square * inputs)), 0)), offset(groups, _cvtss_sh(-7.5f, 0));
         if (code == PACKED) {
             const std::vector<uint8_t> codes = random(cells / 2, 255);
             const Matrix m = {codes.data(), scale.data(), offset.data()};
             n = making::encode(&m, 1, outputs, inputs, code, processors, room.get(), cells / 8 * 5 + (1 << 20), &gap, &side, &records);
-        } else n = encode_pairs(random(cells / 2, 63).data(), scale.data(), outputs, inputs, processors, room.get(), cells / 8 * 5 + (1 << 20), &gap, &side, &records);
+        } else n = encode_indices(random(code == TRELLIS4 ? cells : cells / 2, code == TRELLIS4 ? 15 : 63).data(), scale.data(), outputs, inputs, code, processors, room.get(), cells / 8 * 5 + (1 << 20), &gap, &side, &records);
         if (!n) die("cannot encode", name.c_str());
         fprintf(index, "mat %s %d %ld %ld %zu %zu %zu %zu %zu\n", name.c_str(), code, outputs, inputs, at, n, gap, side, records);
         const std::vector<uint8_t> rest((4096 - n % 4096) % 4096);                // the engine reads whole pages
@@ -79,11 +87,11 @@ struct Model {
     }
     void layer(int l) {
         const std::string p = "L" + std::to_string(l) + ".";
-        const int few = four ? PACKED : BOOK;
-        matrix(p + "q", few, 4096, D), matrix(p + "g", few, 4096, D), matrix(p + "k", PACKED, 256, D), matrix(p + "v", PACKED, 256, D), matrix(p + "o", PACKED, D, 4096);
-        if (four) matrix(p + "gu", PACKED, 39936, D), matrix(p + "d", PACKED, D, 19968);
+        const int more = kind == 't' ? TRELLIS4 : PACKED, few = kind == '4' ? PACKED : kind == 't' ? TRELLIS3 : BOOK;
+        matrix(p + "q", few, 4096, D), matrix(p + "g", few, 4096, D), matrix(p + "k", more, 256, D), matrix(p + "v", more, 256, D), matrix(p + "o", more, D, 4096);
+        if (kind == '4') matrix(p + "gu", PACKED, 39936, D), matrix(p + "d", PACKED, D, 19968);
         else                                                                      // as many weights with 4 bits as in the mean layer of the set
-            matrix(p + "gu", PACKED, 5632, D), matrix(p + "gu2", BOOK, 39936 - 5632, D), matrix(p + "d", PACKED, D, 12288), matrix(p + "d2", BOOK, D, 19968 - 12288);
+            matrix(p + "gu", more, 5632, D), matrix(p + "gu2", few, 39936 - 5632, D), matrix(p + "d", more, D, 12288), matrix(p + "d2", few, D, 19968 - 12288);
     }
     void vectors() {
         std::vector<float> all;
@@ -110,8 +118,8 @@ struct Model {
     }
     void make() {
         for (int l = 0; l < 4; l++) layer(l);
-        if (four) matrix("head", PACKED, VOCAB, D);
-        else matrix("head", PACKED, 49216, D), matrix("head2", BOOK, VOCAB - 49216, D);
+        if (kind == '4') matrix("head", PACKED, VOCAB, D);
+        else matrix("head", kind == 't' ? TRELLIS4 : PACKED, 49216, D), matrix("head2", kind == 't' ? TRELLIS3 : BOOK, VOCAB - 49216, D);
         vectors(), tables();
         if (fclose(data) || fclose(index) || rename((dir + "/index.new").c_str(), (dir + "/index.txt").c_str())) die("cannot finish the model");
     }
@@ -176,6 +184,47 @@ struct Machine {
         r[PARTS] = all[0][0];
         return r;
     }
+#ifdef IN_TURN
+    // Passes in several ways, in turn: ten rounds of six passes for each number of positions. choose(w): from now on in way w.
+    void in_turn(const char *what, const std::vector<std::string> &names, const std::function<void(int)> &choose) {
+        enum { ROUNDS = 10, PASSES = 6, SIZES = 4 };
+        const int sizes[SIZES] = {1, 4, 8, 16}, all = (int)names.size();
+        const auto middle = [](std::vector<double> x) { std::nth_element(x.begin(), x.begin() + x.size() / 2, x.end()); return x[x.size() / 2]; };
+        bool same = true;                                                         // the same results in every way
+        for (int n : sizes) {
+            const uint64_t from = state;
+            std::vector<float> first;
+            for (int w = 0; w < all; w++) {
+                choose(w), state = from, tree(n);
+                if (!w) first.assign(scores, scores + n * TOP);
+                same = same && !memcmp(first.data(), scores, sizeof(float) * TOP * n);
+            }
+        }
+        std::vector<std::vector<double>> ms(SIZES * all), rounds(SIZES * all);
+        for (int round = 0; round < ROUNDS; round++) for (int s = 0; s < SIZES; s++) {
+            std::vector<std::vector<double>> now_(all);
+            for (int i = 0; i < PASSES * all; i++) {
+                const int w = (i + i / all) % all;                                // each way follows each other one
+                double c[16];
+                choose(w), gx_clock(e, c, 1), tree(sizes[s]), gx_clock(e, c, 1);
+                now_[w].push_back(1e3 * (52. / e->layers * (c[1] + c[2] + c[3] + c[4] + c[5] + c[6] + c[7]) + c[8] + c[0]));
+            }
+            for (int w = 0; w < all; w++) rounds[s * all + w].push_back(middle(now_[w])), ms[s * all + w].insert(ms[s * all + w].end(), now_[w].begin(), now_[w].end());
+        }
+        printf("%s in %d ways, %s results, one pass after the other; 52 layers, ms: middle and best of %d passes, and in how many of %d rounds the middle was below the first way's\n%-28s", what, all, same ? "the same" : "DIFFERENT", ROUNDS * PASSES, (int)ROUNDS, "positions a pass");
+        for (int n : sizes) printf(" %20d", n);
+        for (int w = 0; w < all; w++) {
+            printf("\n%-28s", names[w].c_str());
+            for (int s = 0; s < SIZES; s++) {
+                const std::vector<double> &x = ms[s * all + w], &r = rounds[s * all + w], &first = rounds[s * all];
+                int below = 0;
+                for (int i = 0; i < ROUNDS; i++) below += r[i] < first[i];
+                printf("  %7.1f %7.1f %2d", middle(x), *std::min_element(x.begin(), x.end()), below);
+            }
+        }
+        printf("\n"), fflush(stdout);
+    }
+#endif
 #ifdef TIMED
     // A line for each kind of stage: how many of them a pass of the four layers has, and microseconds a pass: the threads' work (the least, the mean and the most of a
     // thread), the mean of the work that they began again because another thread was late with it, and of their waiting.
@@ -228,12 +277,13 @@ struct Machine {
 };
 
 int main(int argc, char **argv) {
-    if (argc < 2 || argc > 4) { fprintf(stderr, "usage: machine DIR [CONTEXT [4]]\n"); return 1; }
+    if (argc < 2 || argc > 4) { fprintf(stderr, "usage: machine DIR [CONTEXT [4 or t]]\n"); return 1; }
     const std::string dir = argv[1];
     const int context = argc > 2 ? atoi(argv[2]) : 4096;
-    if (access((dir + "/index.txt").c_str(), R_OK)) { printf("making the model\n"); fflush(stdout); making::Model(dir, argc > 3 && atoi(argv[3]) == 4).make(); }
+    if (access((dir + "/index.txt").c_str(), R_OK)) { printf("making the model\n"); fflush(stdout); making::Model(dir, argc > 3 ? argv[3][0] : '3').make(); }
     static Machine m;
-    m.e = gx_open2(dir.c_str(), std::max(context, 1024) + 512, (size_t)8e9, 0, 0, 1);
+    enum { IN_TURNS = 24, OTHERS = 9 };                                            // more passes that read: from tables in turn, and with a sample or a clock for each stage
+    m.e = gx_open2(dir.c_str(), std::max(context, 1024) + 512 + (IN_TURNS + OTHERS) * 96, (size_t)8e9, 0, 0, 1);
     for (int i = 0; i < 3; i++) m.text(i ? 16 : 96, true);
     for (int i = 0; i < 3; i++) m.tree(16);
     if (m.e->slim.n) m.draft();
@@ -246,14 +296,24 @@ int main(int argc, char **argv) {
     gx_seek(m.e, first);
     while (m.e->n_ctx + 17 * 96 <= context) read();
     if (first) m.lengthen(first);
-    auto t = m.time((context - m.e->n_ctx) / 96, false, read);
+    std::array<double, Machine::PARTS + 1> t;
+    const auto reading = [&](int passes, const char *how) {
+        t = m.time(passes, false, read);
+        printf("reading, 96 tokens a pass%s, after %d tokens: %.1f ms (%s, attention %.1f, rest %.1f); 52 layers %.0f ms, at best %.0f, %.0f tokens a second; %s\n", how, m.e->n_ctx, t[1] + t[2] + t[4], m.weights(t).c_str(), t[2], t[4], t[0], t[m.PARTS], 96e3 / t[0], m.counted.c_str()); fflush(stdout);
+    };
     printf("the parts of the weights: before the attention, after it, gate and up, down\n");
-    printf("reading, 96 tokens a pass, after %d tokens: %.1f ms (%s, attention %.1f, rest %.1f); 52 layers %.0f ms, at best %.0f, %.0f tokens a second; %s\n", m.e->n_ctx, t[1] + t[2] + t[4], m.weights(t).c_str(), t[2], t[4], t[0], t[m.PARTS], 96e3 / t[0], m.counted.c_str()); fflush(stdout);
+    reading((context - m.e->n_ctx) / 96, "");
     const auto trees = [&](int n, const char *how) {
         t = m.time(40, true, [&] { m.tree(n); });
         printf("%2d positions a pass%s: %.1f ms (%s, attention %.1f, output matrix %.1f, rest %.1f); 52 layers %.0f ms, at best %.0f; %s\n", n, how, t[1] + t[2] + t[3] + t[4], m.weights(t).c_str(), t[2], t[3], t[4], t[0], t[m.PARTS], m.counted.c_str()); fflush(stdout);
     };
     for (int n : {1, 4, 8, 16, 32}) trees(n, "");
+    if (gx_sample(m.e, 1024, 16384) && m.e->border >= 16384) {
+        for (int n : {1, 4, 8, 16}) trees(n, ", by a sample");
+        printf("checksum with the passes by a sample %016" PRIx64 "\n", m.sum); fflush(stdout);
+        reading(3, ", by a sample");
+    }
+    gx_sample(m.e, 0, 0);
 #if APPLE_UNIT
     apple::from = 1;                                                              // passes for which the engine takes the vector units
     if (apple::there()) for (int n : {4, 8, 16}) trees(n, ", weights by the matrix unit");
@@ -270,9 +330,49 @@ int main(int argc, char **argv) {
         for (auto &y : x) std::sort(y.begin(), y.end());
         printf("4 positions a pass, all of the four layers in ms, middle and best: with barriers %.1f and %.1f, in stages %.1f and %.1f\n", x[0][40], x[0][0], x[1][40], x[1][0]); fflush(stdout);
     }
+#if APPLE_UNIT
+    if (apple::there() && std::any_of(m.e->stored.begin(), m.e->stored.end(), [](const auto &x) { return from_tables(x.code); })) {
+        std::vector<double> x[2];
+        for (int i = 0; i < IN_TURNS; i++) {
+            apple::seats = i % 2 ? 2 : 0;
+            const double start = now();
+            read(), x[i % 2].push_back(1e3 * (now() - start));
+        }
+        for (auto &y : x) std::sort(y.begin(), y.end());
+        printf("reading, all of the four layers in ms, middle and best: weights from tables by the cores alone %.1f and %.1f, by the matrix unit too %.1f and %.1f\n",
+               x[0][IN_TURNS / 4], x[0][0], x[1][IN_TURNS / 4], x[1][0]); fflush(stdout);
+    }
+#endif
+#ifdef IN_TURN
+#if EXTRA
+    m.in_turn("the work", {std::to_string((int)T) + " threads", "and " + std::to_string((int)EXTRA) + " that help"}, [](int w) { helped = w; });
+#endif
+#if APPLE_UNIT
+    if (m.e->stages && window_on_unit()) {
+        const int usual = FreePass::window_phases;
+        static const int phases[] = {0, 1, 2, 4};
+        m.in_turn("the local layers' attention", {"each lot for itself", "steps, sums in one part", "in two", "in four"}, [](int w) { FreePass::window_phases = phases[w]; });
+        FreePass::window_phases = usual;
+    }
+#endif
+    if (m.e->stages && m.e->border >= 16384) {
+        struct Way { const char *name; int queries, parts; float patience; };
+        static const Way ways[] = {{"32 queries", 32, 1, 1.1f}, {"64", 64, 1, 1.1f}, {"64, four parts", 64, 4, 1.1f}, {"64, eight parts", 64, 8, 1.1f}, {"32, four parts", 32, 4, 1.1f}, {"64, eight, patience 1.5", 64, 8, 1.5f}};
+        std::vector<std::string> names;
+        for (const Way &w : ways) names.push_back(w.name);
+        const Way usual = {"", FreePass::far_lot, FreePass::far_parts, patience};
+        const auto choose = [](const Way &w) { FreePass::far_lot = w.queries, FreePass::far_parts = w.parts, patience = w.patience; };
+        m.in_turn("lots of the long search", names, [&](int w) { choose(ways[w]); });
+        choose(usual);
+    }
+#endif
 #ifdef TIMED
-    m.barriers("4 positions a pass", 40, [&] { m.tree(4); });
-    m.barriers("reading, 96 tokens a pass", 3, read);
+    const auto parts = [&](const char *how) {
+        for (int n : {1, 4, 8}) m.barriers((std::to_string(n) + " positions a pass" + how).c_str(), 40, [&] { m.tree(n); });
+        m.barriers((std::string("reading, 96 tokens a pass") + how).c_str(), 3, read);
+    };
+    parts("");
+    if (gx_sample(m.e, 1024, 16384) && m.e->border >= 16384) parts(", by a sample");
 #endif
     _exit(0);                                                                     // the threads of the engine have no end
 }

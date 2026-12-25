@@ -28,17 +28,18 @@ products.units.argtypes = [P, P, P, L, L, P, I]
 products.attend.argtypes = [P, P, P, P, L, L, I, L, P, I]
 products.take.argtypes = products.put.argtypes = [P, P, L, L, P, I]
 products8.pack8.argtypes = [P, L, L, P, P, I]
-products8.mm8.argtypes = [P, L, L, P, P, L, P, I]
+products8.mm8.argtypes = [P, L, L, I, P, P, L, P, I]
 products8.moments8.argtypes = [P, P, L, L, L, P, I]
 products8.mirror.argtypes = [P, L, I]
+products8.mix_rows.argtypes = products8.mix_rows16.argtypes = products8.mix_columns.argtypes = [P, L, L, I]
 
 
 class Packed:
     """A matrix [outputs, inputs] ready for products, its weights and the activations rounded to 8 bits: twice as fast as BF16, and the squared error of the
-    output is 1e-4 of its square, far below that of 3 or 4 bits."""
+    output is 1e-4 of its square, far below that of 3 or 4 bits. mixed: the weights are those for mixed inputs, and every product mixes the inputs it gets."""
 
-    def __init__(self, weights):
-        weights = weights.to(BF16).contiguous()
+    def __init__(self, weights, mixed=False):
+        weights, self.mixed = weights.to(BF16).contiguous(), mixed
         self.outputs, self.inputs = weights.shape
         self.codes = torch.empty(self.outputs * self.inputs, dtype=torch.int8)
         self.scales = torch.empty(self.outputs * self.inputs // 256)
@@ -47,8 +48,23 @@ class Packed:
     def __call__(self, x):
         assert x.dtype == BF16 and x.is_contiguous() and x.shape[1] == self.inputs
         y = torch.empty(len(x), self.outputs, dtype=BF16)
-        products8.mm8(x.data_ptr(), len(x), self.inputs, self.codes.data_ptr(), self.scales.data_ptr(), self.outputs, y.data_ptr(), THREADS)
+        products8.mm8(x.data_ptr(), len(x), self.inputs, self.mixed, self.codes.data_ptr(), self.scales.data_ptr(), self.outputs, y.data_ptr(), THREADS)
         return y
+
+
+def mix(x):
+    """The rows of x, BF16 or not, mixed in place: in every group of 256 numbers a Hadamard transform of those that lie 16 apart, times 1/4. The engine does this to
+    the inputs of a matrix in a trellis code before it rounds them to 8 bits, so that no single one sets the step of its group. It is its own inverse and symmetric:
+    the weights for mixed inputs are the mixed rows of the weights."""
+    assert x.is_contiguous()
+    (products8.mix_rows16 if x.dtype == BF16 else products8.mix_rows)(x.data_ptr(), len(x), x.shape[1], THREADS)
+    return x
+
+
+def mix_moments(h):
+    """The mean of x x^T for mixed inputs, in place."""
+    products8.mix_columns(h.data_ptr(), len(h), len(h), THREADS)
+    return mix(h)
 
 
 class Exact:
@@ -183,14 +199,14 @@ def attend(matrices, x, lengths, layer):
     return attention(*(matrices[m](x) for m in "qkvg"), lengths, layer % 4 != 3)
 
 
-def run_layer(states, matrices, norms, layer, layout):
-    """The states before a layer become those after it."""
+def run_layer(states, after, matrices, norms, layer, layout):
+    """The states after a layer from those before it. Both may be the same memory."""
     m, n = matrices, norms
     for places, lengths in layout.parts:
         h = take(states, places)
         h = norm(m["o"](attend(m, norm(h, *n["a"]), lengths, layer)), *n["b"], h)
         x = norm(h, *n["c"])
-        put(states, places, norm(m["down"](swiglu(m["gate"](x), m["up"](x))), *n["d"], h))
+        put(after, places, norm(m["down"](swiglu(m["gate"](x), m["up"](x))), *n["d"], h))
 
 
 class Gram:

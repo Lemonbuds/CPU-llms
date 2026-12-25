@@ -26,7 +26,7 @@ fetch = Fetch(range(52), a.work)
 for l in range(52):
     weights = fetch.get()
     norms = {k: (weights[name + ".weight"], epsilon) for k, (name, epsilon) in NORMS.items()}
-    run_layer(states, {k: Exact(weights[name + ".weight"]) for k, name in MATRICES.items()}, norms, l, layout)
+    run_layer(states, states, {k: Exact(weights[name + ".weight"]) for k, name in MATRICES.items()}, norms, l, layout)
     print(f"layer {l}, {time.time() - start:.0f} s", flush=True)
 with open(a.out, "wb") as f:
     for x in states.split(4096):

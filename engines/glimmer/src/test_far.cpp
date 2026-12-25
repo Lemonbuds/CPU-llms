@@ -78,5 +78,15 @@ int main(int argc, char **argv) {
         finish(c.grid, both, 2, other.data(), 0, nq); for (int i = 0; i < nq; i++) off += memcmp(&other[(size_t)i * HD], &got[(size_t)i * HD], HD * 4) != 0;
     }
     printf("   shared out: %d parts given away, %d of %d results differ\n", given, off, 6 * nq); wrong += off + !given;
+    // One thread after the other: each goes on from the memory of the one before it, after any number of blocks.
+    int turns = 0; off = 0;
+    for (int turn = 0; turn < 3; turn++) {
+        std::vector<uint64_t> see(nq); for (Work *w : {W, W2}) queries(*w, c.grid, qq.data(), nq);
+        for (int u = old; u < units; u++) { for (int i = 0; i < nq; i++) { see[i] = 0; for (int s = 0; s < SLOTS; s++) see[i] |= (uint64_t)sees(i, u * SLOTS + s) << s; } near(*W, c, u, see.data(), nq, 0, nq); }
+        Share m = begin(*W, c.units, half, old - half); Work *mine = W, *next = W3; far(*W2, c.units, 0, half);
+        for (;;) { const int stop = std::min(m.blocks, m.block + 1 + (int)(dice() % 7)); far_::run(*mine, m, [&](Share &x, float) { if (x.block == stop) x.block = x.blocks; }); if (stop == m.blocks) break; m = go_on(*next, *mine, nq, c.units, half, old - half, stop); std::swap(mine, next); turns++; }
+        const Work *parts[2] = {mine, W2}; finish(c.grid, parts, 2, other.data(), 0, nq); for (int i = 0; i < nq; i++) off += memcmp(&other[(size_t)i * HD], &got[(size_t)i * HD], HD * 4) != 0;
+    }
+    printf("   one after the other: %d times, %d of %d results differ\n", turns, off, 3 * nq); wrong += off + !turns;
     return wrong != 0 || e1 > 1.5 * e2;
 }

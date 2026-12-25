@@ -60,24 +60,26 @@ extern "C" void count(const Matrix *mats, int nmat, long N, long K, long step, l
         for (int n = 0; n < 16; n++) for (int i = 0; i < 256; i++) h[(f[n] ? 15 - c[n][i] : c[n][i]) | (f[n + 16] ? 15 - c[n + 16][i] : c[n + 16][i]) << 4]++;
     }
 }
-// Pairs of values that a rounding has chosen, to BOOK: index[K / 256][N / 2][256], scale[K / 256][N / 2][2] (FP16, of one unit of the table). Pair 16 * d + n
-// is outputs n and n + 16 of double block d. Returns as encode does.
-extern "C" size_t encode_pairs(const uint8_t *index, const uint16_t *scale, long N, long K, int threads, uint8_t *out, size_t cap, size_t *gap, size_t *side, size_t *records_packed) {
-    const Table T = table(); const long strips = N / 16, kb = K / 256, blocks = strips / 2 * kb, sets = (strips + SET - 1) / SET; if (N % 32 || K % 256) return 0;
-    const size_t g = stream_gap(BOOK, blocks); *gap = g; *side = g * streams(BOOK); if (*side > cap) return 0;
-    for (int i = 0; i < streams(BOOK); i++) memset(out + i * g + blocks * stream_bytes(BOOK), 0, g - blocks * stream_bytes(BOOK));
+// Indices that a rounding has chosen, to BOOK or a trellis code. BOOK and TRELLIS3: index[K / 256][N / 2][256], where pair 16 * d + n is outputs n and n + 16 of double block d,
+// and scale[K / 256][N / 2][2] (FP16, of one unit of the tables). TRELLIS4: index[K / 256][N][256], scale[K / 256][N]. Returns as encode does.
+extern "C" size_t encode_indices(const uint8_t *index, const uint16_t *scale, long N, long K, int code, int threads, uint8_t *out, size_t cap, size_t *gap, size_t *side, size_t *records_packed) {
+    const Table T = table(); const long strips = N / 16, kb = K / 256, blocks = strips / 2 * kb, sets = (strips + SET - 1) / SET, rows = code == TRELLIS4 ? 32 : 16; if (N % 32 || K % 256 || !from_tables(code)) return 0;
+    const size_t g = stream_gap(code, blocks); *gap = g; *side = g * streams(code); if (*side > cap) return 0;
+    for (int i = 0; i < streams(code); i++) memset(out + i * g + blocks * stream_bytes(code), 0, g - blocks * stream_bytes(code));
     std::vector<std::vector<uint8_t>> records(sets); std::atomic<long> next{0}, wrong{0};
     const auto work = [&] {
         DoubleBlock B, C; std::vector<uint8_t> r(MOST_RECORD);
         for (long s; (s = next++) < sets;) {
             const long deep = (std::min<long>(strips - SET * s, SET)) / 2; long at = s * (SET / 2) * kb;
             for (long b = 0; b < kb; b++) for (long d = 0; d < deep; d++, at++) {
-                for (int n = 0; n < 16; n++) {
-                    const long x = 16 * (SET / 2 * s + d) + n; const uint8_t *const z = index + (b * (N / 2) + x) * 256; const uint16_t *const k = scale + (b * (N / 2) + x) * 2;
-                    for (int h = 0; h < 2; h++) { B.scale[n + 16 * h] = k[h]; B.offset[n + 16 * h] = _cvtss_sh(-ZERO, 0); for (int i = 0; i < 256; i++) B.code[n + 16 * h][i] = PAIR_VALUES[64 * h + z[i]]; }
+                const long row = b * (N / 32) + SET / 2 * s + d; const uint8_t (*const z)[256] = (const uint8_t (*)[256])(index + row * rows * 256); const uint16_t *const k = scale + row * 32;
+                for (int n = 0; n < 32; n++) {                                    // what the weights are, for BOOK also the way to its symbols
+                    const uint8_t *const own = z[code == TRELLIS4 ? n : n % 16]; B.scale[n] = code == TRELLIS4 ? k[n] : k[2 * (n % 16) + n / 16]; B.offset[n] = _cvtss_sh(-zero_of(code), 0);
+                    const auto number = [&](int which, int i) { return trellis_number(code, which, n, code == TRELLIS4 && n > 15 ? own[i] << 4 : own[i]); };
+                    for (int i = 0; i < 256; i++) B.code[n][i] = code == BOOK ? PAIR_VALUES[n / 16 * 64 + own[i]] : zero_of(code) + number(0, i) + (i < 4 ? 0 : number(1, i - 4));
                 }
-                const uint8_t *e = encode(BOOK, T, B, out, g, at, r.data()); if (!e) { wrong++; continue; }
-                wrong += decode(BOOK, T, out, g, at, r.data(), C) != e || memcmp(&B, &C, sizeof B); records[s].insert(records[s].end(), r.data(), (uint8_t *)e);
+                const uint8_t *e = code == BOOK ? encode(code, T, B, out, g, at, r.data()) : encode_trellis(code, z, B.scale, out, g, at, r.data()); if (!e) { wrong++; continue; }
+                wrong += decode(code, T, out, g, at, r.data(), C) != e || memcmp(&B, &C, sizeof B); records[s].insert(records[s].end(), r.data(), (uint8_t *)e);
             }
         }
     };

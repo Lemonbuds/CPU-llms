@@ -78,7 +78,7 @@ python3 engines/glimmer/src/setup.py ~/lemon-drop --set Lemonbuds/Lemon-Drop-30B
 ```
 
 All need a C++ compiler and Python 3. On Linux the first and the third have run in full, and the second with one layer of the model; on a Mac, an M1 Max, [the first two models have run as a whole](docs/processors/apple.md),
-the second set up with this command. Lemon Drop has not been tried on a Mac.
+the second set up with this command. Lemon Drop has run on that Mac too, faster or slower with the memory that other programs left to it.
 
 ## What is where
 

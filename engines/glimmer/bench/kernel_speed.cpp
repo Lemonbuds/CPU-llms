@@ -1,12 +1,13 @@
-// How fast does a machine multiply the weights of this engine, and how fast does it read them? Ten seconds, no download, 1 GB of memory.
+// How fast does a machine multiply the weights of this engine, and how fast does it read them? Half a minute, no download, 1 GB of memory.
 //
 //   g++ -O3 -std=c++17 -march=native -Isrc bench/kernel_speed.cpp -o kernel_speed -lpthread
 //   clang++ -O3 -std=c++20 -mcpu=apple-m1 -DTHREADS=8 -Isrc bench/kernel_speed.cpp -o kernel_speed        a Mac with eight fast cores
 //
 // Prints the nanoseconds that a block of 8,192 weights takes while it lies in the cache, by format and number of positions: for one thread alone, and for all
 // threads at once, each with weights of its own. If the slowest thread then takes much longer than the fastest, some cores are slower or busy with other
-// programs. Last come the gigabytes a second that all threads together read from memory. The 52 layers have 3.07 million
-// blocks and, in the 3-bit sets, 11 GB. So a pass takes at least the larger of two times: that of 3.07 million blocks shared by the threads, and that of 11 GB.
+// programs. On Apple's processors it also tries how many threads should share a matrix unit for weights from tables while a text is read. Last come the
+// gigabytes a second that all threads together read from memory. The 52 layers have 3.07 million blocks and, in the 3-bit sets, 11 GB. So a pass takes at
+// least the larger of two times: that of 3.07 million blocks shared by the threads, and that of 11 GB.
 // bench/machine.cpp has the times of whole passes.
 //
 // With the word `clock` behind it the program does something else, for a quarter of a minute: does the clock of the cores stay as high as it is at first? A notebook with
@@ -69,10 +70,14 @@ struct Matrix {
         streams_ = room<uint8_t>(gap * streams(code)), records = room<uint8_t>(BLOCKS * 2048);
         uint8_t *end = records.get();
         DoubleBlock x;
+        uint8_t index[32][256];
         for (int i = 0; i < BLOCKS; i++) {
             if (i % (SET / 2 * GROUPS) == 0) at.push_back((uint32_t)(end - records.get()));
             fill(x);
-            end = encode(code, table_, x, streams_.get(), gap, i, end);
+            if (trellis(code)) {
+                for (auto &row : index) for (uint8_t &v : row) v = some(code == TRELLIS4 ? 16 : 64);
+                end = encode_trellis(code, index, x.scale, streams_.get(), gap, i, end);
+            } else end = encode(code, table_, x, streams_.get(), gap, i, end);
             if (!end) { fprintf(stderr, "cannot encode\n"); exit(1); }
         }
         if (ONE_STREAM) {
@@ -109,7 +114,7 @@ struct Matrix {
         int turns = 0;
         for (const double end = now() + seconds; now() < end || turns < 5; turns++) {
             const double t = now();
-            sweep(code == BOOK ? BOOK_VALUES.of : table_.symbol, w, 0, STRIPS, a, positions, y.get(), OUTPUTS);
+            sweep(table_.symbol, w, 0, STRIPS, a, positions, y.get(), OUTPUTS);
             each(t, now());
         }
     }
@@ -187,6 +192,44 @@ static void clocks() {
     }
 }
 
+#if APPLE_UNIT
+// Weights from tables while a text is read: how many threads should take Apple's matrix unit for them, and how many are better off with their own vector units?
+static void seats() {
+    enum { MOST = 4 };
+    if (!apple::wide_right()) return (void)printf("Apple's matrix unit does not add up in 32 bits as expected.\n");
+    printf("96 positions, %d threads: nanoseconds for 8,192 weights by all threads together, if so many threads at a time may use\neach matrix unit and the others multiply by themselves", THREADS);
+    for (int n = 0; n <= MOST; n++) printf(" %7d", n);
+    printf("\n");
+    for (int code : {(int)BOOK, (int)TRELLIS4, (int)TRELLIS3}) {
+        std::vector<std::unique_ptr<Matrix>> matrices(THREADS);
+        together(THREADS, [&](int t) { matrices[t].reset(new Matrix(code)); });
+        printf("%-52s", code == BOOK ? "3 bits" : code == TRELLIS4 ? "4 bits, trellis code" : "3 bits, trellis code");
+        for (int n = 0; n <= MOST; n++) {
+            std::vector<double> rate(THREADS);
+            std::atomic<int> seated[16] = {};                                     // threads of a group of cores that use its unit now. They change after every turn
+            together(THREADS, [&](int t) {
+                double spent = 0;
+                long turns = 0;
+                std::atomic<int> *mine = 0;
+                const auto sit = [&] {
+                    std::atomic<int> &x = seated[system_::group_of_cores() % 16];
+                    if (x.fetch_add(1) < n) mine = &x, apple::seated = true; else x.fetch_sub(1);
+                };
+                const auto rise = [&] { if (mine) mine->fetch_sub(1), mine = 0, apple::seated = false; };
+                sit();
+                matrices[t]->repeat(96, .3, [&](double from, double to) { spent += to - from, turns++, rise(), sit(); });
+                rise();
+                rate[t] = turns * Matrix::BLOCKS / spent;
+            });
+            double sum = 0;
+            for (double x : rate) sum += x;
+            printf(" %7.0f", 1e9 / sum), fflush(stdout);
+        }
+        printf("\n");
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "clock")) return clocks(), 0;
     const int positions[] = {1, 4, 8, 16, 96};
@@ -195,7 +238,7 @@ int main(int argc, char **argv) {
     printf("\n");
     const bool unit = apple::there();
     if (unit) printf("The first lines for 4 bits use Apple's matrix unit for more than 16 positions, the next ones only the cores.\n");
-    for (int code : {(int)PACKED, (int)BOOK}) for (int without = 0; without <= (unit && code == PACKED); without++) for (int threads : {1, THREADS}) {
+    for (int code : {(int)PACKED, (int)BOOK, (int)TRELLIS4, (int)TRELLIS3}) for (int without = 0; without <= (unit && code == PACKED); without++) for (int threads : {1, THREADS}) {
         apple::off = without;
         std::vector<std::unique_ptr<Matrix>> matrices(threads);
         std::vector<std::vector<double>> times;                                   // [number of positions][thread], the fastest thread first
@@ -206,7 +249,7 @@ int main(int argc, char **argv) {
             times.push_back(each);
         }
         const auto line = [&](const char *which, int thread) {
-            printf("%s bits, %-45s", code == BOOK ? "3" : "4", which);
+            printf("%s, %-39s", code == PACKED ? "4 bits" : code == BOOK ? "3 bits" : code == TRELLIS4 ? "4 bits, trellis code" : "3 bits, trellis code", which);
             for (const auto &each : times) printf(" %7.0f", each[thread]);
             printf("\n");
             fflush(stdout);
@@ -214,6 +257,9 @@ int main(int argc, char **argv) {
         if (threads == 1) line("one thread alone", 0);
         else line("all threads at once, the fastest", 0), line("all threads at once, the slowest", threads - 1);
     }
+#if APPLE_UNIT
+    if (unit) seats();
+#endif
     const size_t bytes = (size_t)1 << 30, part = bytes / THREADS / 64 * 64;
     const Room<uint8_t> memory = room<uint8_t>(bytes);
     std::vector<uint64_t> sums(THREADS * 8);                                      // so that the compiler has to read

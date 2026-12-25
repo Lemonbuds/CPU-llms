@@ -8,6 +8,7 @@ model writes, its reasoning included.
 | Model | This project, tokens/s | Without our changes, tokens/s | Test |
 |---|---:|---:|---|
 | Muse Glimmer 1.5 30B, Meta's INT4 | **13.2** always the likeliest word, **10.7** sampled | does not fit the memory in llama.cpp [2] | 40 varied tasks, 19,859 tokens in 1,503 s, prompts included |
+| Our fourth 3-bit set of the same model, trellis codes | **15.4** always the likeliest word, **15.3** sampled | | the same 40 tasks, another day |
 | Lemon Drop 30B 3-bit | **18.3** | | first 20 tasks of HumanEval, prompts included |
 | the same in turns with llama.cpp | **15.5** | 2.06 with a drafter, 1.21 without, both with other 3-bit weights [1] | first 10 tasks of HumanEval, prompts included |
 | Qwen 3.8 27B, ternary | **14 to 16** story, **20 to 26** code; 19.3 over 12 tasks with prompts | 2.3 and 2.3 in llama.cpp | sampled as the makers advise, quiet night hour |
@@ -30,13 +31,14 @@ Inkling, old and new in turns, with the same bits. On a quiet core and for writi
 |---|---:|---:|---|---|
 | Glimmer, INT4 | 127,377 | 10.2 | 18 of 19 checkable tasks; 26 of 26 questions about the document | 55 minutes (later version: 37) |
 | **Lemon Drop 30B 3-bit** | 127,377 | **12.0** over 1,540 s; English prose, sampled 8.8; code 21.0 | 19 of 19; 26 of 26 | 37 to 55 minutes |
+| A later 3-bit set of ours with trellis codes, the "fourth" | 131,619 | **12.4** over 1,473 s; English prose, sampled 8.2 and 9.1, in turns with INT4's 5.4 and 6.2; code 23.4 | 18 of 19; 28 of 28; 8 of 8 coding tasks | 24 minutes |
 | Qwen 3.8 27B, ternary | 131,658 | **13.4**; story 9 to 11, code 13 to 23 | 26 of 26 questions; 5 of 8 coding tasks with thinking | 26 minutes |
 | Inkling 2 Mini, ternary | 131,977 | **20.2** | 24 of 24 questions; 1 of 8 coding tasks | 18 minutes |
 
 Read these with care:
 
 - 127,377 tokens are 3,695 fewer than the 131,072 that "128K" stands for.
-- In both Glimmer rows 8 of the 40 replies were cut at 768 tokens.
+- In the first two Glimmer rows 8 of the 40 replies were cut at 768 tokens.
 - In the speed runs of Lemon Drop the document had been read with Meta's INT4 weights. In a separate run the set read it by itself: again 26 of 26 questions, and 7 of 8 coding tasks passed all hidden tests.
 - In the long Lemon Drop run 272 MB, 2% of the weights, still came from the disk in every pass; the threads did not wait for them. With INT4 it was 1.2 GB, and they did.
 - llama.cpp was not given a document of this length. At its measured speed it would read Qwen's for nine hours or more.
@@ -66,11 +68,12 @@ KL divergence × 1,000 of the next token from the BF16 original, on held-out tex
 
 | | Size without embeddings and drafter | 8,704 tokens of text | 5,827 tokens of the model's replies |
 |---|---:|---:|---:|
-| **Lemon Drop 30B 3-bit** | 11.9 GB | **57.3** | 43.4 |
-| Meta's INT4 | 13.1 GB | 67.8 | **40.5** |
+| **Lemon Drop 30B 3-bit** | 11.9 GB | 57.3 | 43.4 |
+| Meta's INT4 | 13.1 GB | 67.8 | 40.5 |
+| Our fourth 3-bit set | 11.2 GB | **50.6** | **32.8** |
 | [Magnitude's IQ3_XXS](https://huggingface.co/magnitudedev/Muse-Glimmer-1.5-30B-GGUF) | 10.5 GB | 142.7 | 77.1 |
 
-On a third test, 60 conversations of a public collection with 44,281 places, Meta's INT4 is nearer to the original: 71.0 against 94.8 for Lemon Drop. So our set is not nearer in general: it is on plain text, about equal on the model's replies of the second test, and farther on this one. A later 3-bit set of 13.1 GB, not published, reaches 84.8.
+On a third test, 60 conversations of a public collection with 44,281 places, Meta's INT4 is nearer to the original: 71.0 against 94.8 for Lemon Drop. So our set is not nearer in general: it is on plain text, about equal on the model's replies of the second test, and farther on this one. A third set of 13.1 GB, not published, reaches 84.8. The fourth, 12.3 GB in all, reaches 69.0, level with Meta's INT4 (2.2 ± 2.7 nearer). Its codes and how they are found are in the [notes on rounding](../engines/glimmer/rounding/README.md).
 
 ### Benchmarks
 

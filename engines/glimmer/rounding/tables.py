@@ -7,7 +7,8 @@
                                               If OUT has words.npy, head has the first quarter of the words in that order, and head2.bin the others with 3 bits
 
 convert.py writes MOMENTS and FIT, final_moments.npy and final_fit.npy, after the last layer. With the second one the output matrix takes back a part of the
-error that all layers have left in its inputs. STATES is its file with the original's last states, `original`, and TEXTS are its texts. The output matrix takes
+error that all layers have left in its inputs. TEXTS are its texts, and STATES is its file with the original's last states: `original.0` or
+`original.1` in its --states, by the last number in the file `complete` beside them. The output matrix takes
 12 GB of memory."""
 import gzip, json, sys
 from pathlib import Path
@@ -17,7 +18,7 @@ import torch
 
 from feedback import GROUP, factor_, refined, rounded
 from original import tensors
-from passes import BF16, THREADS, WIDTH
+from passes import BF16, THREADS, WIDTH, mix, mix_moments
 from store import Store
 
 DAMP, DAMP_PAIRS, ROWS = 0.4, 1.6, 8192
@@ -66,7 +67,7 @@ def order(out, texts, states, sample=16384):
 
 
 def output(out, moments, fit=None):
-    h, fit = torch.from_numpy(np.load(moments)), torch.from_numpy(np.load(fit)) if fit else None
+    h, fit = mix_moments(torch.from_numpy(np.load(moments))), torch.from_numpy(np.load(fit)) if fit else None
     table = tensors("lm_head.", root="")["weight"]
     words = torch.from_numpy(np.load(out / "words.npy")).long() if (out / "words.npy").exists() else None
     often = len(table) if words is None else OFTEN
@@ -80,17 +81,18 @@ def output(out, moments, fit=None):
             w = table[a:e].float().contiguous() if words is None else table[words[a:e]].float()
             if fit is not None:
                 w += w @ fit
+            mix(w)
             if len(w) % 32:
                 raise ValueError("the rows come in groups of 32")
             cost = lambda v: float((((v - w) @ h) * (v - w)).sum())
-            values, even, pair = rounded(w, u, fine)
+            values, four, three = rounded(w, u, fine)
             before += cost(values)
-            refined(w, values, h, damp, even, pair)
+            values = refined(w, values, h, damp, four, three)
             after += cost(values)
             whole += float(((w @ h) * w).sum())
-            parts.append(even if fine else pair)
-        Store(out).write(name, end - first, WIDTH, *(torch.cat(x, 1) for x in zip(*parts)), fine > 0)
-        print(f"{name}, squared error of the scores: {before / whole:.2e} after error feedback, {after / whole:.2e} after coordinate descent", flush=True)
+            parts.append(four if fine else three)
+        Store(out).write(name, end - first, WIDTH, *(torch.cat(x, 1) for x in zip(*parts)))
+        print(f"{name}, squared error of the scores: {before / whole:.2e} after error feedback, {after / whole:.2e} after the second search", flush=True)
     np.save(out / "norm.npy", tensors("norm.")["weight"].float().numpy())
 
 

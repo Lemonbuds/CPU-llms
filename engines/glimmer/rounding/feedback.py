@@ -1,6 +1,6 @@
-"""Rounding of a matrix with error feedback (GPTQ) and coordinate descent, and the fit of its weights to inputs that are not those of the original any more.
+"""Rounding of a matrix to a trellis code with error feedback, and the fit of its weights to inputs that are not those of the original any more.
 
-A matrix is [outputs, inputs]; H is the mean of x x^T over the calibration tokens, x its inputs."""
+A matrix is [outputs, inputs]; H is the mean of x x^T over the calibration tokens, x its inputs. `rounded` and `refined` want all of them mixed (passes.py)."""
 import ctypes
 
 import numpy as np
@@ -10,20 +10,19 @@ from scipy.linalg import lapack
 from passes import BF16, THREADS, here, products, products8
 
 P, L, I = ctypes.c_void_p, ctypes.c_long, ctypes.c_int
-pairs = ctypes.CDLL(str(here / "libpairs.so")).pairs
-pairs.argtypes = [P, L, L, P, P, L, I, P, P, P, P, I, I, I, I]
-pairs.restype = ctypes.c_double
-levels = ctypes.CDLL(str(here / "liblevels.so")).singles
-levels.argtypes = [P, L, L, P, I, P, P, P, P, I, I]
-levels.restype = ctypes.c_double
-refine = ctypes.CDLL(str(here / "librefine.so"))
-refine.refine_levels.argtypes = [P, P, L, P, P, L, P, P, P, I, I]
-refine.refine_pairs.argtypes = [P, P, L, P, P, P, L, L, P, P, P, I, I]
-refine.errors_to_tiles.argtypes = [P, L, L, L, L, P, I]
-refine.slopes.argtypes = [P, L, L, P, L, P, I]
+trellis = ctypes.CDLL(str(here / "libtrellis.so")).trellis
+trellis.argtypes = [P, L, L, P, P, I, L, I, P, I, I, P, P, I]
+trellis.restype = ctypes.c_double
+slopes = ctypes.CDLL(str(here / "libslopes.so"))
+slopes.errors_to_tiles.argtypes = [P, L, L, L, L, P, I]
+slopes.slopes.argtypes = [P, L, L, P, L, P, I]
 GROUP = 256                                         # inputs that share a scale
-KEPT = 4                                            # candidates for scale and offset that are followed to the end
-BOOK = torch.tensor([int(v) for v in (here.parent / "src/pairs.inc").read_text().replace("\n", " ").split(",") if v.strip()], dtype=torch.uint8)      # 64 pairs of values
+CHAINS = [4 * i + chain for chain in range(4) for i in range(GROUP // 4)]       # the inputs of a group in the order of the code
+_numbers = np.array([int(v) for v in (here.parent / "src/trellis.inc").read_text().replace("\n", " ").split(",") if v.strip()], np.float32)
+TABLES = {4: _numbers[:32], 3: _numbers[32:]}
+# The survivors of a search, and the scales that it is tried with, as multiples of the one with which all values of the code have the energy of the weights. What
+# is best differs by row. Twice the scales leave 1% less error
+SURVIVORS, SCALES = {4: 16, 3: 32}, {4: (1.05, 1.15, 1.25, 1.35, 1.45), 3: (1.05, 1.15, 1.25, 1.35)}
 
 
 def reversed_(h):
@@ -81,13 +80,12 @@ def explained(x, y, fit):
 
 
 def unexplained(u, x):
-    """By group of inputs, the squared part of every input that those after it do not give: on the held-out inputs x, and on the calibration texts. This times
-    the mean squared rounding error of a group is what the rounding costs at the output."""
+    """By group of inputs, the squared part of every input that those after it do not give, on the held-out inputs x. This times the mean squared rounding error of
+    a group is what the rounding costs at the output."""
     v = torch.zeros(len(u))
     for i in range(0, len(x), 1024):
         v += (x[i:i + 1024].float() @ u.T).pow_(2).sum(0)
-    c = 1 / torch.diagonal(u) ** 2
-    return (c * v / len(x)).view(-1, GROUP).sum(1), c.view(-1, GROUP).sum(1)
+    return (v / len(x) / torch.diagonal(u) ** 2).view(-1, GROUP).sum(1)
 
 
 def missed(weights, values, x):
@@ -101,36 +99,45 @@ def mean_square(weights):
     return weights.view(len(weights), -1, GROUP).pow(2).sum(2) / GROUP
 
 
-def rounded(weights, u, fine, apart=16):
-    """The matrix with its first `fine` groups of inputs in 16 even levels (4 bits a weight) and the others in pairs from the book (3 bits; the outputs n and
-    n + apart make a pair). The error of every input is made up for by the inputs after it.
+def chains(s):
+    """The upper triangular V with V^T V = s, for the inputs in the order of the code."""
+    return torch.linalg.cholesky(s[CHAINS][:, CHAINS], upper=True).float().contiguous()
 
-    Returns the values, and codes, scales and offsets of both parts as the engine's encoder takes them."""
+
+def search(x, v, symbols, scales, apart, tries=None):
+    """The wanted weights x of a group become values of the code, with the least error that is found in the measure v. symbols, scales: where the choice goes. With
+    `tries` it is a choice already, and these multiples of its scales are tried."""
+    bits = 4 if scales.dim() == 1 else 3
+    scale = np.array(tries or SCALES[bits], np.float32)
+    trellis(x.data_ptr(), x.stride(0), len(x), v.data_ptr(), TABLES[bits].ctypes.data, bits, apart, SURVIVORS[bits], scale.ctypes.data, len(scale), bool(tries),
+            symbols.data_ptr(), scales.data_ptr(), THREADS)
+
+
+def rounded(weights, u, fine, apart=16):
+    """The matrix with its first `fine` groups of inputs in the code of 4 bits a weight and the others in that of 3 bits, where the outputs n and n + apart share
+    their symbols. The error of every input is made up for by the inputs after it.
+
+    Returns the values, and symbols and scales of both parts as the engine's encoder takes them."""
     w = weights.clone().contiguous()
     n, k = w.shape
-    coarse, short = k // GROUP - fine, torch.int16
-    even = [torch.empty(fine, n, GROUP, dtype=torch.uint8), torch.empty(fine, n, dtype=short), torch.empty(fine, n, dtype=short)]
-    pair = [torch.empty(coarse, n // 2, GROUP, dtype=torch.uint8), torch.empty(coarse, n // 2, 2, dtype=short), torch.empty(coarse, n // 2, 2, dtype=short)]
-    error = torch.zeros(n, GROUP)
+    rest = k // GROUP - fine
+    four = torch.empty(fine, n, GROUP, dtype=torch.uint8), torch.empty(fine, n, dtype=torch.int16)
+    three = torch.empty(rest, n // 2, GROUP, dtype=torch.uint8), torch.empty(rest, n // 2, 2, dtype=torch.int16)
     for g in range(k // GROUP):
-        a = GROUP * g
-        e = a + GROUP
-        inner = u[a:e, a:e].contiguous()
-        where = w.data_ptr() + 4 * a, n, k, inner.data_ptr()
-        if g < fine:
-            levels(*where, 1, *(x[g].data_ptr() for x in even), error.data_ptr(), THREADS, 1)
-        else:
-            pairs(*where, BOOK.data_ptr(), apart, 1, *(x[g - fine].data_ptr() for x in pair), error.data_ptr(), THREADS, 0, 1, 1)
+        a, e = GROUP * g, GROUP * (g + 1)
+        inner, wanted = u[a:e, a:e].double(), w[:, a:e].clone()
+        search(w[:, a:e], chains(inner.T @ inner), *(x[g] if g < fine else y[g - fine] for x, y in zip(four, three)), apart)
         if e < k:
+            error = (wanted - w[:, a:e]) @ torch.linalg.solve_triangular(inner, torch.eye(GROUP, dtype=torch.double), upper=True).float()
             w[:, e:].addmm_(error, u[a:e, e:], alpha=-1)
-    return w, even, pair
+    return w, four, three
 
 
-def refined(weights, values, h, damp, even, pair, apart=16, sweeps=4, rounds=2):
-    """Coordinate descent from the result of `rounded`: every weight is chosen again for the errors of all the others, `sweeps` times over the matrix. The values,
-    codes and scales change in place; h and damp as they were for `factor_`, but h before that."""
+def refined(weights, values, h, damp, four, three, apart=16):
+    """From the result of `rounded`: every group is searched once more, now for the errors of all the others. That leaves 2% less error with the many inputs of
+    down, and half a percent less elsewhere. The symbols and scales change in place; h and damp as they were for `factor_`, but h before that."""
     n, k = weights.shape
-    fine, diagonal, start = len(even[0]), torch.diagonal(h), torch.diagonal(h).clone()
+    fine, diagonal, start = len(four[0]), torch.diagonal(h), torch.diagonal(h).clone()
     diagonal += damp * start.mean()
     moments = torch.empty(2, k * k, dtype=BF16)       # h as the sum of two BF16 matrices, ready for products
     for a in range(0, k, GROUP):
@@ -139,17 +146,14 @@ def refined(weights, values, h, damp, even, pair, apart=16, sweeps=4, rounds=2):
         for part, y in zip(moments, (high, (x - high.float()).to(BF16))):
             products.pack(y.data_ptr(), GROUP, k, part.data_ptr() + 2 * a * k, THREADS)
     error, slope, parts = values.sub_(weights), torch.empty(n, GROUP), torch.empty(2, n * k, dtype=BF16)
-    refine.errors_to_tiles(error.data_ptr(), n, k, 0, k, parts.data_ptr(), THREADS)
-    for _ in range(sweeps):
-        for g in range(k // GROUP):
-            a, e = GROUP * g, GROUP * (g + 1)
-            refine.slopes(parts.data_ptr(), n, k, moments.data_ptr(), a, slope.data_ptr(), THREADS)
-            inner = h[a:e, a:e].contiguous()
-            where = weights.data_ptr() + 4 * a, error.data_ptr() + 4 * a, k, slope.data_ptr(), inner.data_ptr()
-            if g < fine:
-                refine.refine_levels(*where, n, *(x[g].data_ptr() for x in even), rounds, THREADS)
-            else:
-                refine.refine_pairs(*where, BOOK.data_ptr(), n, apart, *(x[g - fine].data_ptr() for x in pair), rounds, THREADS)
-            refine.errors_to_tiles(error.data_ptr(), n, k, a, e, parts.data_ptr(), THREADS)
+    slopes.errors_to_tiles(error.data_ptr(), n, k, 0, k, parts.data_ptr(), THREADS)
+    for g in range(k // GROUP):
+        a, e = GROUP * g, GROUP * (g + 1)
+        slopes.slopes(parts.data_ptr(), n, k, moments.data_ptr(), a, slope.data_ptr(), THREADS)
+        inverse = torch.linalg.inv(h[a:e, a:e].double())
+        x = weights[:, a:e] + error[:, a:e] - slope @ inverse.float()          # what would be best here
+        search(x, chains((inverse + inverse.T) / 2), *(x[g] if g < fine else y[g - fine] for x, y in zip(four, three)), apart, tries=(1,))
+        error[:, a:e] = x - weights[:, a:e]
+        slopes.errors_to_tiles(error.data_ptr(), n, k, a, e, parts.data_ptr(), THREADS)
     diagonal.copy_(start)
     return error.add_(weights)

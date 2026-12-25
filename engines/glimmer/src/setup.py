@@ -90,10 +90,10 @@ class Computer:
         self.advice = "sudo apt install g++        (or the same for your system)"
 
     def unused(self):
-        """Bytes of memory that no program holds now."""
+        """Bytes of memory that no program holds now. File cache is among them; what macOS calls inactive is not, most of it belongs to programs."""
         if self.mac:
             words = ask("vm_stat")
-            pages = [int(re.search(rf"^Pages {kind}:\s*(\d+)", words, re.M)[1]) for kind in ("free", "inactive", "speculative")]
+            pages = [int(re.search(rf"^{kind}:\s*(\d+)", words, re.M)[1]) for kind in ("Pages free", "Pages purgeable", "File-backed pages")]
             return sum(pages) * int(re.search(r"page size of (\d+)", words)[1])
         return int(re.search(r"MemAvailable:\s*(\d+)", open("/proc/meminfo").read())[1]) * 1024
 
@@ -163,7 +163,7 @@ class Setup:
     def build(self):
         """The two libraries and a test of the kernels, again only if a source, the compiler or the number of threads has changed."""
         c, sources = self.computer, sorted(f for kind in ("*.h", "*.cpp", "*.inc") for f in glob.glob(os.path.join(HERE, kind)))
-        command = [c.compiler, "-O3", *c.flags, f"-DTHREADS={self.threads}", f"-DEXTRA={self.helpers}"]
+        command = [c.compiler, "-O3", "-ffp-contract=off", *c.flags, f"-DTHREADS={self.threads}", f"-DEXTRA={self.helpers}"]
         state = hashlib.sha256("\n".join(command + [ask(c.compiler, "--version")]).encode() + b"".join(open(f, "rb").read() for f in sources)).hexdigest()
         note = os.path.join(self.dir, "built.txt")
         if os.path.exists(note) and open(note).read() == state:
@@ -242,7 +242,8 @@ class Setup:
         else:
             files = {os.path.basename(f): os.path.getsize(f) for f in glob.glob(os.path.join(self.model, "*"))}
             if self.computer.unused() < self.memory(files):
-                print(f"Other programs hold much of the memory. The engine takes up to {self.memory(files) / 1e9:.0f} GB, so it will be slow unless some of them are closed.", flush=True)
+                print(f"Other programs hold much of the memory. The engine takes up to {self.memory(files) / 1e9:.0f} GB, so it will be slow " +
+                      ("at first, and stay slow if they need theirs." if self.computer.mac else "unless some of them are closed."), flush=True)
             os.execv(chat[0], chat)
 
 

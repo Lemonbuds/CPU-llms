@@ -86,7 +86,7 @@ weights into a book of 64 pairs, the rest 4. The output matrix has 4 bits, the e
 ## Limits
 
 - Everything that Meta says about the limits, risks and intended use of Muse Glimmer 1.5 holds here too, and its [usage policy](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md) applies. Like the original, it can state false things with confidence and write unsafe code. It got no safety tests of its own.
-- Measured in full on one type of server. This set has not been tried on a desktop processor or on a Mac.
+- Measured in full on one type of server. This set has not been tried on a desktop processor. On an M1 Max beside other programs it wrote code at 9.8 to 20.2 tokens/s and prose at 2.5 to 4.6, depending on the memory that they left.
 - Chosen for English prose and code. Formulas and documents inside a chat were rare in the calibration texts, and there it is somewhat further from the original than INT4.
 - On one long mixed document its perplexity is higher than INT4's (27.4 against 21.8), but closer to the original's.
 - The speed after 127,377 tokens was measured with a context that Meta's INT4 weights had read; 8 of those 40 replies were cut at 768 tokens.

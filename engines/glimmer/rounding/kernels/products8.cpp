@@ -1,5 +1,8 @@
 // Y = X W^T for the calibration runs in 8 bits: activations int8 with a scale per row and group of 256 inputs, as in the engine, and weights int8 with a
 // scale per output and group. Three times as fast as the products in BF16. K a multiple of 256, N of 32. At the end second moments in 8 bits.
+//
+// The inputs of a matrix in a trellis code are mixed before they are rounded to 8 bits: in every group of 256 a Hadamard transform of the inputs that lie 16
+// apart, times 1/4. It is its own inverse and symmetric, so the weights are mixed in the same way.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -18,13 +21,18 @@ static void tiles() { static thread_local bool on = false; if (on) return; sysca
 template <class F> static void each(long n, int threads, F f) { std::atomic<long> next{0}; const auto run = [&] { for (long i; (i = next++) < n;) f(i); }; std::vector<std::thread> t; for (int i = 1; i < threads; i++) t.emplace_back(run); run(); for (auto &x : t) x.join(); }
 template <class V> struct Room { V *p = 0; size_t n = 0; ~Room() { free(p); } V *get(size_t want) { if (want > n) { free(p); const size_t big = 2 << 20, bytes = (want * sizeof(V) + big - 1) & ~(big - 1); p = (V *)aligned_alloc(big, bytes); madvise(p, bytes, MADV_HUGEPAGE); n = want; } return p; } };
 AI __m512 up(const uint16_t *p) { return _mm512_castsi512_ps(_mm512_slli_epi32(_mm512_cvtepu16_epi32(_mm256_loadu_si256((const __m256i *)p)), 16)); }
-AI float largest(const uint16_t *x) { __m512 m = _mm512_setzero_ps(); for (int i = 0; i < 256; i += 16) m = _mm512_max_ps(m, _mm512_abs_ps(up(x + i))); return _mm512_reduce_max_ps(m); }
-AI __m128i eight(const uint16_t *x, __m512 k) { return _mm512_cvtsepi32_epi8(_mm512_cvtps_epi32(_mm512_mul_ps(up(x), k))); }
+AI void mix(__m512 *v) {
+    for (int step = 8; step; step /= 2) for (int i = 0; i < 16; i++) if (!(i & step)) { const __m512 a = v[i], b = v[i + step]; v[i] = _mm512_add_ps(a, b), v[i + step] = _mm512_sub_ps(a, b); }
+    for (int i = 0; i < 16; i++) v[i] = _mm512_mul_ps(v[i], _mm512_set1_ps(.25f));
+}
+AI void group(const uint16_t *x, bool mixed, __m512 *v) { for (int i = 0; i < 16; i++) v[i] = up(x + 16 * i); if (mixed) mix(v); }
+AI float largest(const __m512 *v) { __m512 m = _mm512_setzero_ps(); for (int i = 0; i < 16; i++) m = _mm512_max_ps(m, _mm512_abs_ps(v[i])); return _mm512_reduce_max_ps(m); }
+AI __m128i eight(__m512 x, __m512 k) { return _mm512_cvtsepi32_epi8(_mm512_cvtps_epi32(_mm512_mul_ps(x, k))); }
 // P[N / 32][K / 256][4][2][16][64], S[N / 32][K / 256][32]
 extern "C" void pack8(const uint16_t *W, long N, long K, int8_t *P, float *S, int threads) {
     each(N / 32, threads, [&](long p) { for (long g = 0; g < K / 256; g++) for (int n = 0; n < 32; n++) {
-        const uint16_t *w = W + (32 * p + n) * K + 256 * g; const float top = largest(w); int8_t *q = P + (p * (K / 256) + g) * 8192 + n / 16 * 1024 + n % 16 * 4; S[(p * (K / 256) + g) * 32 + n] = top / 127; const __m512 k = _mm512_set1_ps(top > 0 ? 127 / top : 0); alignas(16) int32_t v[4];
-        for (int i = 0; i < 256; i += 16) { _mm_store_si128((__m128i *)v, eight(w + i, k)); for (int j = 0; j < 4; j++) memcpy(q + i / 64 * 2048 + (i % 64 / 4 + j) * 64, v + j, 4); }
+        __m512 w[16]; group(W + (32 * p + n) * K + 256 * g, false, w); const float top = largest(w); int8_t *q = P + (p * (K / 256) + g) * 8192 + n / 16 * 1024 + n % 16 * 4; S[(p * (K / 256) + g) * 32 + n] = top / 127; const __m512 k = _mm512_set1_ps(top > 0 ? 127 / top : 0); alignas(16) int32_t v[4];
+        for (int i = 0; i < 256; i += 16) { _mm_store_si128((__m128i *)v, eight(w[i / 16], k)); for (int j = 0; j < 4; j++) memcpy(q + i / 64 * 2048 + (i % 64 / 4 + j) * 64, v + j, 4); }
     } });
 }
 // What a block of 16 tile products leaves: the sums of 32 rows with 32 outputs over a group of 256 inputs, as four tiles, and the scales they still need.
@@ -43,20 +51,22 @@ AI void fetch8(const int8_t *p, int j) { for (int i = 0; i < 8; i++) _mm_prefetc
 
 enum { ROWS = 96, GROUPS = 26 };       // rows at a time, and groups of inputs: so many that the codes of X stay in the L2 cache
 // The codes A[group][32 rows][4][2][16][64] and scales s[group][row] of rows of X, from its group g0 on; the rows after the last one are zero.
-static void codes(const uint16_t *X, long K, long rows, long g0, long groups, int8_t *A, float *s) {
+static void codes(const uint16_t *X, long K, long rows, long g0, long groups, bool mixed, int8_t *A, float *s) {
     const long blocks = (rows + 31) / 32;
     for (long r = 0; r < blocks * 32; r++) for (long g = 0; g < groups; g++) {
         int8_t *const a = A + (g * blocks + r / 32) * 8192 + r % 32 / 16 * 1024 + r % 16 * 64;
         if (r >= rows) { for (int i = 0; i < 4; i++) memset(a + 2048 * i, 0, 64); s[g * ROWS + r] = 0; continue; }
-        const uint16_t *const x = X + r * K + 256 * (g0 + g);
+        __m512 x[16];
+        group(X + r * K + 256 * (g0 + g), mixed, x);
         const float top = largest(x);
         const __m512 k = _mm512_set1_ps(top > 0 ? 127 / top : 0);
         s[g * ROWS + r] = top / 127;
-        for (int i = 0; i < 256; i += 16) _mm_store_si128((__m128i *)(a + i / 64 * 2048 + i % 64), eight(x + i, k));
+        for (int i = 0; i < 256; i += 16) _mm_store_si128((__m128i *)(a + i / 64 * 2048 + i % 64), eight(x[i / 16], k));
     }
 }
 
-extern "C" void mm8(const uint16_t *X, long n, long K, const int8_t *P, const float *S, long N, uint16_t *Y, int threads) {
+// mixed: P is for mixed inputs, and X has them as they are
+extern "C" void mm8(const uint16_t *X, long n, long K, int mixed, const int8_t *P, const float *S, long N, uint16_t *Y, int threads) {
     const long G = K / 256, parts = (G + GROUPS - 1) / GROUPS;
     each((n + ROWS - 1) / ROWS, threads, [&](long q) {
         tiles();
@@ -71,7 +81,7 @@ extern "C" void mm8(const uint16_t *X, long n, long K, const int8_t *P, const fl
         uint16_t *const y = Y + q * ROWS * N;
         for (long part = 0; part < parts; part++) {
             const long g0 = part * GROUPS, groups = std::min<long>(G - g0, GROUPS);
-            codes(x, K, rows, g0, groups, A, s);
+            codes(x, K, rows, g0, groups, mixed, A, s);
             for (long p = 0; p < N / 32; p++) {                                   // 32 outputs; C: their sums
                 float *const C = parts > 1 ? all + p * ROWS * 32 : one;
                 if (!part) memset(C, 0, blocks * 4096);
@@ -206,5 +216,24 @@ extern "C" void mirror(float *H, long K, int threads) {
     enum { B = 128 };
     each((K + B - 1) / B, threads, [&](long q) {
         for (long I = q * B, J = I; J < K; J += B) for (long i = I; i < std::min(K, I + B); i++) for (long j = std::max(J, i + 1); j < std::min(K, J + B); j++) H[j * K + i] = H[i * K + j];
+    });
+}
+
+// Mixed in place: the rows of X[n][K], numbers of 32 bits or BF16
+extern "C" void mix_rows(float *X, long n, long K, int threads) {
+    each(n, threads, [&](long r) { for (float *x = X + r * K; x < X + (r + 1) * K; x += 256) { __m512 v[16]; for (int i = 0; i < 16; i++) v[i] = _mm512_loadu_ps(x + 16 * i); mix(v); for (int i = 0; i < 16; i++) _mm512_storeu_ps(x + 16 * i, v[i]); } });
+}
+extern "C" void mix_rows16(uint16_t *X, long n, long K, int threads) {
+    each(n, threads, [&](long r) { for (uint16_t *x = X + r * K; x < X + (r + 1) * K; x += 256) {
+        __m512 v[16];
+        group(x, true, v);
+        for (int i = 0; i < 16; i++) _mm256_storeu_si256((__m256i *)(x + 16 * i), (__m256i)_mm512_cvtneps_pbh(v[i]));
+    } });
+}
+// The columns of X[K][n]
+extern "C" void mix_columns(float *X, long K, long n, int threads) {
+    each(K / 16, threads, [&](long q) {                                           // row 16 a + b of a group, for one b
+        const long first = q / 16, b = q % 16;
+        for (long j = 0; j < n; j += 16) { __m512 v[16]; const auto at = [&](int a) { return X + (first * 256 + 16 * a + b) * n + j; }; for (int a = 0; a < 16; a++) v[a] = _mm512_loadu_ps(at(a)); mix(v); for (int a = 0; a < 16; a++) _mm512_storeu_ps(at(a), v[a]); }
     });
 }

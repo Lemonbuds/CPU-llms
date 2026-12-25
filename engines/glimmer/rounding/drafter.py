@@ -5,7 +5,7 @@
 Meta published two drafters, in BF16 and in INT4, from two trainings: they differ by up to 45% in a matrix and are equally good. The mean of their weights is a
 little better than either (--full: the share of the BF16 one). --trained takes another drafter instead: a local file with the published names, in BF16. As in
 convert.py two sets of states go through the layers, one of the drafter as it is and one of the rounded drafter; every matrix is fitted again to the rounded
-drafter's inputs, and rounded with error feedback and coordinate descent on them.
+drafter's inputs, and rounded to a trellis code with error feedback on them.
 
 FEATURES has for every text NAME.tok (int32: length of the prompt, length of the text, the tokens) and NAME.feat (float16 [tokens - 1, 5, 6656]: the target's
 states after layers 2, 14, 26, 38 and 50), or, as the training of a drafter leaves them, NAME.json (n0: length of the prompt, tokens) and NAME.h (BF16
@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from feedback import GROUP, explained, factor_, refined, ridge, rounded
-from passes import BF16, HEAD, HEADS, HIDDEN, THREADS, WIDTH, Cross, Gram, Packed, swiglu
+from passes import BF16, HEAD, HEADS, HIDDEN, THREADS, WIDTH, Cross, Gram, Packed, mix, mix_moments, swiglu
 from store import Store
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -210,22 +210,23 @@ class Rounding:
         return h.mean(), c.mean(), [torch.cat(z) for z in held]
 
     def round(self, name, w, h, damp, apart=16, store=True):
-        """3 bits everywhere, but for the matrix of the features (4 bits: `apart` 0)."""
-        fine = 0 if apart else w.shape[1] // GROUP
-        values, even, pair = rounded(w, factor_(h.clone(), damp), fine, apart or 16)
-        refined(w, values, h, damp, even, pair, apart or 16)
+        """3 bits everywhere, but for the matrix of the features (4 bits: `apart` 0). Returns the values, for mixed inputs, and the part with 4 bits. h is mixed in
+        place: with the many inputs of down there is no room for a copy."""
+        w, h, fine = mix(w.clone().contiguous()), mix_moments(h), 0 if apart else w.shape[1] // GROUP
+        values, four, three = rounded(w, factor_(h.clone(), damp), fine, apart or 16)
+        values = refined(w, values, h, damp, four, three, apart or 16)
         if store:
-            self.store.write(name, *w.shape, *(even if fine else pair), bool(fine))
-        return values, even
+            self.store.write(name, *w.shape, *(four if fine else three))
+        return values, four
 
     def twice(self, name, w):
         """A small matrix as the sum of two with 3 bits: the second one rounds what the first one leaves."""
-        w, total = w.float().contiguous(), 0
+        w, total = mix(w.float().contiguous()), 0
         for i in "12":
-            values, _, pair = rounded(w - total, torch.eye(w.shape[1]), 0)
-            self.store.write(name + i, *w.shape, *pair, False)
+            values, _, three = rounded(w - total, torch.eye(w.shape[1]), 0)
+            self.store.write(name + i, *w.shape, *three)
             total = total + values
-        return total
+        return Packed(total, mixed=True)
 
     def context(self):
         """The inputs of the context's keys and values."""
@@ -254,8 +255,8 @@ class Rounding:
                 for g, part in zip(grams, x.split(WIDTH, 1)):
                     g.add(bf16(part.float() * f))
         parts = [self.round("", w[:, i * WIDTH:(i + 1) * WIDTH].contiguous(), g.mean(), self.a.damp, apart=0, store=False) for i, g in enumerate(grams)]
-        self.store.write("D.fc", *w.shape, *(torch.cat(x) for x in zip(*(even for _, even in parts))), True)
-        new = Packed(torch.cat([v for v, _ in parts], 1))
+        self.store.write("D.fc", *w.shape, *(torch.cat(x) for x in zip(*(four for _, four in parts))))
+        new = Packed(torch.cat([v for v, _ in parts], 1), mixed=True)
         for t in texts.all:
             self.new_context[t.context] = bf16(rms(new(texts.features(t)).float()) * norm)
         say(f"context: distance {texts.distance(self.new_context, self.original_context, 'context'):.5f}")
@@ -279,7 +280,7 @@ class Rounding:
         v, w, gains = self.source.vectors(l), self.source.matrices(l), {}
         exact, ours = {k: Packed(x) for k, x in w.items()}, {}
         for k in ("ca", "cm"):
-            ours[k] = Packed(self.twice(name + k, w[k]))
+            ours[k] = self.twice(name + k, w[k])
         shape = texts.places, WIDTH
         blocks = texts.places // BLOCK, BLOCK, 2, 2, PART
         x0, x1, k0, k1 = torch.empty(shape, dtype=BF16), torch.empty(shape, dtype=BF16), torch.empty(blocks), torch.empty(blocks)
@@ -301,10 +302,10 @@ class Rounding:
         q = w["q"].float()
         if l:
             q = q + q @ corrected("q", h, c, held, a.ridge, q)
-        ours["q"] = Packed(self.round(name + "q", q, h, a.damp)[0])
         both = self.context_moments + h * (0.25 / float(torch.diagonal(h).mean()))
+        ours["q"] = Packed(self.round(name + "q", q, h, a.damp)[0], mixed=True)
         for k in "kv":
-            ours[k] = Packed(self.round(name + k, w[k].float(), both, a.damp)[0])
+            ours[k] = Packed(self.round(name + k, w[k].float(), both.clone(), a.damp)[0], mixed=True)
         del both, c, h, held
 
         # its output; from here on the errors count by the size of the states that they are added to
@@ -316,7 +317,7 @@ class Rounding:
         self.weight = plain * torch.rsqrt(original.float().pow(2).mean(1, keepdim=True))
         h, c, held = self.moments(HEADS * HEAD, WIDTH, lambda p: (z1[p], exact["o"](z0[p].contiguous()).float() - exact["o"](z1[p].contiguous()).float()))
         o = w["o"].float() + corrected("o", h, c, held, a.ridge_output, w["o"])
-        ours["o"] = Packed(self.round(name + "o", o, h, a.damp)[0])
+        ours["o"] = Packed(self.round(name + "o", o, h, a.damp)[0], mixed=True)
         for p in self.parts:
             original[p] = added(original[p], exact["o"](z0[p].contiguous()), v["ba"], k0[in_blocks(p)])
             new[p] = added(new[p], ours["o"](z1[p].contiguous()), v["ba"], k1[in_blocks(p)])
@@ -337,9 +338,9 @@ class Rounding:
         for i, k in enumerate(("gate", "up")):
             x = w[k][order].float()
             both[i::2] = x + x @ fit
-        del c, fit, held, x
+        del c, fit, held, x, w["gate"], w["up"]
         values = self.round(name + "gu", both, h, a.damp, apart=1)[0]
-        ours["gate"], ours["up"] = Packed(values[::2]), Packed(values[1::2])
+        ours["gate"], ours["up"] = Packed(values[::2], mixed=True), Packed(values[1::2], mixed=True)
         del both, h, values
 
         # the inputs of down
@@ -353,7 +354,7 @@ class Rounding:
         h, c, held = self.moments(HIDDEN, WIDTH, pairs)
         down += corrected("down", h, c, held, a.ridge_down, None)
         del c, held
-        ours["down"] = Packed(self.round(name + "d", down, h, a.damp_down)[0])
+        ours["down"] = Packed(self.round(name + "d", down, h, a.damp_down)[0], mixed=True)
         del down, h
         for p in self.parts:
             original[p] = added(original[p], exact["down"](hidden(exact, x0[p])), v["bm"], k0[in_blocks(p)])
