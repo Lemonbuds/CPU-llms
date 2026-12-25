@@ -151,7 +151,8 @@ this engine wrote 15.5 with its first 3-bit set ([the log](../../results/runs/RE
 replies against a search that is exact in practice: the usual search is 0.58 away (KL x 1,000), the sample of 1,024 lots 0.94, one of 2,048 lots 0.74. That is small beside the 33 of the
 weights. So the chat program uses it with 1,024 lots once a conversation has more than 16,384 tokens (`--sample 0` switches it off); the engine by itself and the runs of `bench/` do not, unless
 they are told to. A long document can be read this way, too (`long/prefill.py --sample 1024`). The set read the 131,619 tokens so and then answered the 29 questions so: 28 of 28 right, 14.4 tokens
-per second. A reading pass behind the whole document is 5% shorter with AMX, in turns; on an M1 Max it is 17%.
+per second. A reading pass behind the whole document is 5% to 22% shorter with it on this server, in four
+measurements in turns on 25 December that differ by what other tenants did; on an M1 Max it is 17%.
 
 ### The first set with 3 bits where they are enough
 
@@ -236,6 +237,11 @@ On 24 December two steps made it faster again, with the same bits. A tile produc
 With every place in memory known to the compiler and all pointers, tables and scales in registers, a block takes 583 instead of 713 nanoseconds (four threads, weights from memory).
 And the last matrix of a layer has 78 groups of inputs, whose activations, 1.9 MB, do not stay in the second-level cache. It is now done in stretches of 26 groups.
 A pass of 96 over four layers in trellis codes, a short context, takes 44.6 ms instead of 51.0.
+
+That was half of it. In the whole model a block of this matrix still took 27% longer than one of the others, because each core did it in 13 pieces and so fetched all of its
+activations 13 times a layer from the cache that the cores share. Since 25 December the first half of a core's part is one piece: all of its outputs over the first stretch, then over the
+next, while the last blocks of a stretch already ask for the activations of the next one. The other half stays in small pieces, which a core that is done early can take over. The
+matrix is 9% to 15% faster in the whole model, a reading pass behind 131,619 tokens 1% to 4%, old and new in turns, with the same bits.
 
 **Without tiles the weights are taken apart in registers** (`src/direct.h`). For AMX a quarter of a block is unpacked to memory and multiplied there, because tiles are loaded from
 memory. Other processors do not need that detour: a vector of symbols is loaded from where it lies, taken apart and multiplied at once with as many positions as there are registers
@@ -467,8 +473,9 @@ bit. Both orders in turn, four threads, the middle of 8 to 24 seconds, sorted by
 
 Eight empty instructions after each tile instruction, which help a loop of nothing but products, brought nothing more here: there is other work between
 the products already. The finding comes from the ternary engines, with a program that shows it: `checks/tiles.cpp` in
-the [engine for ternary models](../ternary/README.md). The loop of the sample (below) keeps the old order: with this one it was a fifth slower
-on a quiet core.
+the [engine for ternary models](../ternary/README.md). The loop of the sample (below) had to wait until 25 December: a first try of
+this order was a fifth slower on a quiet core. With each load right before the first product of its tile, and not two or three products ahead, it is as fast as before there, and 4% to 10%
+faster beside a stranger with 4 to 16 positions.
 
 **The global layers read a long context in 8 bits** (`src/far.h`, for contexts above 32,768 tokens or on request). 39 of the 52 layers see
 only the last 2,048 positions and keep them in a ring. The other 13 see everything, and after 128,000 tokens their attention costs as much as
@@ -517,8 +524,8 @@ and 3.6% when a text is read. The model of these passes is made of random number
 there is hardly a value to add up. The real model has not been timed with it. Two settings follow from this run: the unit takes a step from 4 of 64 queries on instead of 8 (1.5% less for the search with
 4 and 16 positions in 9 of 9 rounds), and the search asks for no lines ahead on Apple's processors (2.4% less with 1 position in 9 of 9 rounds, no difference with 4).
 
-**A sample of the long context does as well as all of it** (`src/halves.h`, `src/sample.h`, `src/sample_pass.h`; an option, `Glimmer.sample()`, that is off until its quality is measured on
-the whole model). Behind a long context the weight of a query lies on nearly all old slots, a little on each. None can be left out unseen, but they need not all be added up. The total
+**A sample of the long context does as well as all of it** (`src/halves.h`, `src/sample.h`, `src/sample_pass.h`; an option, `Glimmer.sample()`, that the chat program uses;
+its price on the whole model is given with the results above). Behind a long context the weight of a query lies on nearly all old slots, a little on each. None can be left out unseen, but they need not all be added up. The total
 weight of a query is cut into 1,024 lots. A slot with a third of a lot takes part once in three times, and then for a whole one. A slot of a lot or more always takes part, with its exact
 weight. On average that is right. The odds come from the upper four bits of the keys, a quarter of the bytes, which know a weight within about half a nat. Those are read for all slots, and
 of the rest only what is taken: 407 slots of less than a lot and 77 others for a real query behind 126,976 tokens. Slots of less than a lot all count the same, so the upper four bits of
@@ -578,7 +585,7 @@ to 4% with four or eight; with sixteen no gain is certain ([log](../../results/r
 | The same in the whole model, against the engine without a long-context cache, on the first 5,760 positions of a long text: mean difference of the log probability of the next token | 0.127, where this engine and llama.cpp differ by 0.12 to 0.14; perplexity 21.65 against 21.63 |
 | The same at depth, against the independent reference in llama.cpp, 38,400 scored positions | perplexity 21.91 against 21.94; same first choice at 92.7%; no trend with depth |
 | The first four layers of the model as a small one, with caches of 2,048, 4,096 and 16,384 positions (`bench/test_engine.py`): draft trees against one position a pass; a context saved, loaded and stepped back; text written with right and wrong drafts and copies, and a second question after a reply, against plain decoding. With Meta's INT4 weights, and with all matrices in the trellis codes | the same 64 ids and bits of the logits at every position; the same text |
-| The small model in builds for processors without AMX, and without BF16 and byte tables too, against the build with AMX (`bench/test_builds.py`): a text, 12 draft trees and a draft, with either cache | the same bits |
+| The small model in builds for processors without AMX, and without BF16 and byte tables too, against the build with AMX (`bench/test_builds.py`): a text, 12 draft trees and a draft, with either cache; last run with the version of 25 December | the same bits |
 | The small model in builds in which the compiler may round a product and a sum once (`-ffp-contract=fast`, what GCC does unless told otherwise) against builds in which only the source decides that (`off`): INT4 weights and trellis codes with AMX, trellis codes with AVX-512 (`bench/test_builds.py`) | the same bits |
 | Four layers with made-up weights (`bench/machine.cpp`): this Xeon, compiled by GCC and by clang, an emulated ARM processor, and an Apple M1 Max | the same checksum for the same number of threads |
 | Sines, cosines, powers and logarithms of `src/same.h` against glibc (`bench/test_same.cpp`) | 52 million values, 0 differ |
@@ -649,6 +656,11 @@ accepted tokens per pass.
 | Asking for lines a second time, 64 lines ahead | A matrix alone 2.7% faster, whole passes 1 to 4% slower |
 | Asking for lines past the second-level cache (`prefetchnta`) | The same speed or up to 45% slower |
 | The kernel for many positions (`src/wide.h`) for the 4-bit weights too | 44 to 48 ticks a tile product on quiet cores, where the general kernel takes 45 to 47 |
+| Asking for 3-bit weights farther ahead while writing, and only as far as the second-level cache | 5% to 11% faster in a test of the kernel with weights that partly stayed in the shared cache; 1% to 3% with ten times as many, and nothing in the whole model |
+| Asking for every second line of the weights and leaving the others to the processor's own prefetcher | 950 to 1,220 ns a double block instead of 800 |
+| Reading with 128 positions a pass instead of 96 | The weights take 3.5% to 9% less time a position on quiet cores, up to 3% more on busy ones, about 2% less on average; every saved context would have to be made again |
+| One tile of positions times four of weights instead of two times two, while reading | The products alone 8% faster, but the sums and weights of 64 outputs do not fit into the first-level cache |
+| Letting a thread sleep for a moment when its core is slow, so that the host moves it to a better one | It wakes up on the same core |
 | Local attention with 8-bit keys and values | It takes 7 ms of a round, half of them for reading: at most 1% to gain |
 | 16 uneven levels for the 4-bit weights | Between 3% better and 3% worse than even levels with an offset |
 | A cheap approximation of the far context for draft tokens, checked exactly a round later | The far part of the token before misses the output by 86%, averages of 8 tokens by 68%: it belongs to each token |

@@ -352,12 +352,14 @@ template <bool EVEN> static FAR_AI __mmask32 decide(const Desk &D, const int32_t
 static inline bool even(const Asked &A, int batch) { const __m512i x = _mm512_load_si512(A.shift[batch]); return !_cvtmask16_u32(_mm512_test_epi32_mask(x, x)); }      // no units halved in the batch
 
 // A cell with its products, and side by side with them other work. The two products of a sum are four apart, because a product must not wait for one of the three
-// before it. Tiles are loaded two or three products ahead, the queries past the first cache, which has no room for them. Meanwhile the slots of the cell `one`
-// before are decided, eight products after their scores were stored or later, and those that the cell `two` before that one takes are noted down.
-// k: the upper halves of the keys, up: moved_up() of them, q: the queries, nk, nq: of the next cell.
+// before it. A tile is loaded right before its first product and set to zero right after its last. On a core that nobody else uses, loading two or three products
+// ahead is up to 2% faster, but beside another program on the other half of the core this order is: by 10% with 8 or more positions. The queries go past the first
+// cache, which has no room for them. Meanwhile the slots of the cell `one` before are decided, eight products after their scores were stored or later, and those
+// that the cell `two` before that one takes are noted down.
+// k: the upper halves of the keys, up: moved_up() of them, q: the queries.
 // AT_ONCE: how many lines of the next unit's keys are moved up, and how many of a later one's asked for, beside each product. EDGE: where one of the three
 // cells is missing. EVEN: no units halved in the batch of `one`.
-template <bool EDGE, bool EVEN, int AT_ONCE> static FAR_AI void sample_cell(const Look &m, Desk &D, int P, const uint8_t *__restrict k, const uint8_t *__restrict up, const int8_t *__restrict q, const uint8_t *__restrict nk, const int8_t *__restrict nq,
+template <bool EDGE, bool EVEN, int AT_ONCE> static FAR_AI void sample_cell(const Look &m, Desk &D, int P, const uint8_t *__restrict k, const uint8_t *__restrict up, const int8_t *__restrict q,
         const SampleCell &one, const SampleCell &two, const uint8_t *next, uint8_t *next_up, const char *soon, bool is, bool had, bool old) {
     const bool IS = !EDGE || is, HAD = !EDGE || had, OLD = !EDGE || old;
     int32_t (*const x)[2][16][16] = D.x[P], (*const before)[2][16][16] = D.x[P ^ 1];
@@ -369,26 +371,26 @@ template <bool EDGE, bool EVEN, int AT_ONCE> static FAR_AI void sample_cell(cons
         for (int i = p * AT_ONCE; i < (p + 1) * AT_ONCE; i++) { _mm512_store_si512(next_up + 64 * i, moved_up(_mm512_loadu_si512(next + 64 * i))); _mm_prefetch(soon + 64 * i, _MM_HINT_T1); } \
         FAR_BAR; }
     if (HAD) _tile_stored(0, before[2][0], 64);
-    if (IS) { _tile_zero(0); _tile_dpbssd(0, 6, 4); } FAR_VEC(0)
+    if (IS) { _tile_zero(0); _tile_loadd(6, k, 64); _tile_stream_loadd(4, q, 64); _tile_dpbssd(0, 6, 4); } FAR_VEC(0)
     if (HAD) _tile_stored(1, before[2][1], 64);
-    if (IS) { _tile_zero(1); _tile_dpbssd(1, 6, 5); _tile_loadd(6, up, 64); } FAR_VEC(1)
+    if (IS) { _tile_zero(1); _tile_stream_loadd(5, q + 2048, 64); _tile_dpbssd(1, 6, 5); _tile_zero(6); } FAR_VEC(1)
     if (HAD) _tile_stored(2, before[3][0], 64);
-    if (IS) { _tile_zero(2); _tile_dpbssd(2, 7, 4); _tile_stream_loadd(4, q + 1024, 64); } FAR_VEC(2)
+    if (IS) { _tile_zero(2); _tile_loadd(7, k + 1024, 64); _tile_dpbssd(2, 7, 4); _tile_zero(4); } FAR_VEC(2)
     if (HAD) _tile_stored(3, before[3][1], 64);
-    if (IS) { _tile_zero(3); _tile_dpbssd(3, 7, 5); _tile_stream_loadd(5, q + 3072, 64); _tile_loadd(7, up + 1024, 64); } FAR_VEC(3)
-    if (IS) _tile_dpbssd(0, 6, 4); FAR_VEC(4)
-    if (IS) { _tile_dpbssd(1, 6, 5); _tile_loadd(6, up + 2048, 64); } FAR_VEC(5)
-    if (IS) _tile_dpbssd(2, 7, 4); FAR_VEC(6)
-    if (IS) { _tile_dpbssd(3, 7, 5); _tile_loadd(7, up + 3072, 64); } FAR_VEC(7)
+    if (IS) { _tile_zero(3); _tile_dpbssd(3, 7, 5); _tile_zero(5); _tile_zero(7); } FAR_VEC(3)
+    if (IS) { _tile_loadd(6, up, 64); _tile_stream_loadd(4, q + 1024, 64); _tile_dpbssd(0, 6, 4); } FAR_VEC(4)
+    if (IS) { _tile_stream_loadd(5, q + 3072, 64); _tile_dpbssd(1, 6, 5); _tile_zero(6); } FAR_VEC(5)
+    if (IS) { _tile_loadd(7, up + 1024, 64); _tile_dpbssd(2, 7, 4); } FAR_VEC(6)
+    if (IS) { _tile_dpbssd(3, 7, 5); _tile_zero(7); } FAR_VEC(7)
     if (OLD) note(m, D, P, two);
-    if (IS) { _tile_stored(0, x[0][0], 64); _tile_zero(0); _tile_dpbssd(0, 6, 4); } FAR_VEC(8)
-    if (IS) { _tile_stored(1, x[0][1], 64); _tile_zero(1); _tile_dpbssd(1, 6, 5); _tile_loadd(6, k + 2048, 64); } FAR_VEC(9)
-    if (IS) { _tile_stored(2, x[1][0], 64); _tile_zero(2); _tile_dpbssd(2, 7, 4); _tile_stream_loadd(4, q, 64); } FAR_VEC(10)
-    if (IS) { _tile_stored(3, x[1][1], 64); _tile_zero(3); _tile_dpbssd(3, 7, 5); _tile_stream_loadd(5, q + 2048, 64); _tile_loadd(7, k + 3072, 64); } FAR_VEC(11)
-    if (IS) _tile_dpbssd(0, 6, 4); FAR_VEC(12)
-    if (IS) { _tile_dpbssd(1, 6, 5); _tile_loadd(6, nk, 64); } FAR_VEC(13)
-    if (IS) { _tile_dpbssd(2, 7, 4); _tile_stream_loadd(4, nq, 64); } FAR_VEC(14)
-    if (IS) { _tile_dpbssd(3, 7, 5); _tile_stream_loadd(5, nq + 2048, 64); _tile_loadd(7, nk + 1024, 64); } FAR_VEC(15)
+    if (IS) { _tile_stored(0, x[0][0], 64); _tile_zero(0); _tile_loadd(6, up + 2048, 64); _tile_dpbssd(0, 6, 4); } FAR_VEC(8)
+    if (IS) { _tile_stored(1, x[0][1], 64); _tile_zero(1); _tile_dpbssd(1, 6, 5); _tile_zero(6); } FAR_VEC(9)
+    if (IS) { _tile_stored(2, x[1][0], 64); _tile_zero(2); _tile_loadd(7, up + 3072, 64); _tile_dpbssd(2, 7, 4); _tile_zero(4); } FAR_VEC(10)
+    if (IS) { _tile_stored(3, x[1][1], 64); _tile_zero(3); _tile_dpbssd(3, 7, 5); _tile_zero(5); _tile_zero(7); } FAR_VEC(11)
+    if (IS) { _tile_loadd(6, k + 2048, 64); _tile_stream_loadd(4, q, 64); _tile_dpbssd(0, 6, 4); } FAR_VEC(12)
+    if (IS) { _tile_stream_loadd(5, q + 2048, 64); _tile_dpbssd(1, 6, 5); _tile_zero(6); } FAR_VEC(13)
+    if (IS) { _tile_loadd(7, k + 3072, 64); _tile_dpbssd(2, 7, 4); _tile_zero(4); } FAR_VEC(14)
+    if (IS) { _tile_dpbssd(3, 7, 5); _tile_zero(5); _tile_zero(7); } FAR_VEC(15)
 #undef FAR_VEC
 #undef FAR_ROW
 }
@@ -402,23 +404,16 @@ template <class Stop> static void look_cells(Look &m, Desk &D, Stop &&stop) {
     bool flat[MAX_Q / 32];
     for (int b = b0; b < b1; b++) flat[b] = even(A, b);
     for (int l = 0; l < LINES; l += 64) _mm512_store_si512(D.up[0] + l, moved_up(_mm512_loadu_si512(unit(0) + l)));
-    const int8_t *q = A.q[2 * b0][0][0], *nq = q;
-    const uint8_t *k = unit(0), *nk = k;
+    const int8_t *q = A.q[2 * b0][0][0];
+    const uint8_t *k = unit(0);
     SampleCell one = {b0, start, 0}, two = one, now = one;
-    _tile_loadd(4, q, 64);
-    _tile_loadd(5, q + 2048, 64);
-    _tile_loadd(6, k, 64);
-    _tile_loadd(7, k + 1024, 64);
     for (int c = 0, u = 0, b = b0, cells = units * (b1 - b0); c < cells + 2; c++) {
         const bool is = c < cells;
         const int P = c & 1, line = (b - b0) * 16 * at_once * 64;
         const uint8_t *const next = unit(u + 1);
-        if (is) {
-            k = nk, q = nq, now = {b, start + u, Numbers::start(m.head, start + u)};
-            if (b + 1 == b1) nk = next, nq = A.q[2 * b0][0][0]; else nq = A.q[2 * (b + 1)][0][0];
-        }
+        if (is) k = unit(u), q = A.q[2 * b][0][0], now = {b, start + u, Numbers::start(m.head, start + u)};
         const bool edge = c < 2 || !is, ahead = u + 1 < units && line < LINES;
-#define FAR_CELL(...) sample_cell<__VA_ARGS__>(m, D, P, k, D.up[u & 1], q, nk, nq, one, two, next + line, D.up[~u & 1] + line, (const char *)unit(u + AHEAD) + line, is, c >= 1 && c <= cells, c >= 2)
+#define FAR_CELL(...) sample_cell<__VA_ARGS__>(m, D, P, k, D.up[u & 1], q, one, two, next + line, D.up[~u & 1] + line, (const char *)unit(u + AHEAD) + line, is, c >= 1 && c <= cells, c >= 2)
 #define FAR_CELLS(EDGE, AT_ONCE) { if (flat[one.batch]) FAR_CELL(EDGE, true, AT_ONCE); else FAR_CELL(EDGE, false, AT_ONCE); }
         if (edge) { if (!ahead) FAR_CELLS(true, 0) else if (at_once == 1) FAR_CELLS(true, 1) else if (at_once == 2) FAR_CELLS(true, 2) else FAR_CELLS(true, 4) }
         else { if (!ahead) FAR_CELLS(false, 0) else if (at_once == 1) FAR_CELLS(false, 1) else if (at_once == 2) FAR_CELLS(false, 2) else FAR_CELLS(false, 4) }

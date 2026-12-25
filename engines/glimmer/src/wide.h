@@ -8,11 +8,15 @@
 // A tile product leaves a core 16 cycles, and in those everything else has to fit: one 512-bit store, one table lookup and one conversion or multiplication a cycle. So every
 // place is known when this is compiled, and pointers, tables and scales stay in registers.
 //
-// The activations stay in the second-level cache only if there are few enough. So a wide matrix is done in stretches of about SOME groups of inputs: all strips of a set over
-// the first stretch, then over the next one, while their running sums wait. A group's place in the order of the sums stays what it was.
+// The activations stay in the second-level cache only if there are few enough. So a wide matrix is done in stretches of about SOME groups of inputs: all strips of the call
+// over the first stretch, then over the next one, while their running sums wait. A group's place in the order of the sums stays what it was. The more strips a call has, the
+// less often the activations come from the shared cache. The last strips of a stretch ask for those of the next one, if the call has more than one set: two lines a product,
+// which would cost a single set more than it gains.
 //
 // Nanoseconds a double block, TRELLIS3, 96 positions, four threads, weights from memory: 583, of which the tile instructions alone need 403. The version before, with the same steps
 // in loops: 713. A matrix of 78 groups: another 8% less by the stretches. With 32 positions sweep_rows is faster, and more than 96 bring nothing.
+// 104 strips of a matrix with 78 groups, TRELLIS3 and TRELLIS4 in another hour: 13 calls of 8 strips 907 and 1,080, a call of 56 strips and six of 8 731 and 941, calls of 56
+// and 48 707 and 811, with the next stretch asked for another 6 to 14% less. One of 104: 791 and 855, its running sums leave the activations too little room.
 #pragma once
 #include <utility>
 
@@ -42,33 +46,44 @@ template <int CODE, int R> AI void add(const int32_t *s, const float *f, float *
     _mm512_store_ps(y, _mm512_fmadd_ps(sum(s + 256), _mm512_mul_ps(d0, a), _mm512_load_ps(y))); _mm512_store_ps(y + 16, _mm512_fmadd_ps(sum(s), _mm512_mul_ps(d1, a), _mm512_load_ps(y + 16)));
 }
 
+struct Room {                                                                      // of a thread, for the calls with many strips
+    std::vector<const uint8_t *> records;
+    float *totals = nullptr; size_t held = 0;
+    float *of(size_t n) { if (n > held) free(totals), totals = (float *)aligned_alloc(4096, (n * sizeof(float) + 4095) & ~(size_t)4095), held = n; return totals; }
+    ~Room() { free(totals); }
+};
 // The arguments are those of sweep().
 template <int CODE, int PAIRS> __attribute__((noinline)) static void rows(const uint8_t *, const Weights &w, long first, long strips, const Acts &A, int M, float *y, long ldy) {
     constexpr int DEEP = SET / 2, LATER = 10, LINES = lines(CODE), STREAMS = streams(CODE), ROWS = CODE == TRELLIS4 ? 4 : 3; const size_t step = block_step(CODE, w), gap = w.gap;      // ROWS: streams of a part
-    alignas(4096) int8_t unpacked[2][UNPACKED]; alignas(4096) int32_t sums[2][4][256]; alignas(4096) float totals[DEEP][PAIRS][32][32];
+    alignas(4096) int8_t unpacked[2][UNPACKED]; alignas(4096) int32_t sums[2][4][256];
     const int kb = A.groups, pairs = (int)strips / 2, cuts = std::max(1, (kb + SOME / 2) / SOME); if (pairs * kb <= 0) return;
+    const bool asks = cuts > 1 && pairs > DEEP; static thread_local Room room; constexpr size_t TOTAL = PAIRS * 1024; float *const totals = room.of(TOTAL * (cuts > 1 ? pairs : (int)DEEP));      // TOTAL: running sums of a pair of strips
     const size_t next_pair = (size_t)(A.pitch ? A.pitch : kb) * 8192, next_scales = next_pair / 128;      // from one pair of position tiles to the next: bytes of activations, floats of their scales
-    const uint8_t *const q = w.q + (size_t)first / 2 * kb * step, *record = w.side + w.at[first / SET];
+    const uint8_t *const q = w.q + (size_t)first / 2 * kb * step;
     const uint8_t *const values = VALUES<CODE>.of; const __m512i t[4] = {_mm512_load_si512(values), _mm512_load_si512(values + 64), _mm512_load_si512(values + 128), _mm512_load_si512(values + 192)}; Before above;
-    std::vector<const uint8_t *> records(DEEP * kb);
-    // The double blocks in the order of this function: group by group through a stretch, for one pair of strips of a set after the other, then the next stretch.
+    // The double blocks in the order of this function: group by group through a stretch, for one pair of strips after the other, then the next stretch.
     struct Spot { int set, cut, d, b; } at = {0, 0, 0, 0};
     const auto start = [&](int cut) { return kb * cut / cuts; };
     const auto deep_of = [&](int set) { return std::min(pairs - set, (int)DEEP); };
-    const auto after = [&](Spot x) { if (++x.b < start(x.cut + 1)) return x; if (++x.d == deep_of(x.set)) { x.d = 0; if (++x.cut == cuts) x.cut = 0, x.set += DEEP; } x.b = start(x.cut); return x; };
-    const auto place = [&](const Spot &x, const uint8_t *otherwise) { return x.set < pairs ? q + (size_t)(x.set * kb + x.b * deep_of(x.set) + x.d) * step : otherwise; };
+    const auto after = [&](Spot x) { if (++x.b < start(x.cut + 1)) return x; if (++x.d == deep_of(x.set)) { x.d = 0; if ((x.set += DEEP) >= pairs) x.set = 0, x.cut++; } x.b = start(x.cut); return x; };
+    const auto place = [&](const Spot &x, const uint8_t *otherwise) { return x.cut < cuts ? q + (size_t)(x.set * kb + x.b * deep_of(x.set) + x.d) * step : otherwise; };
+    room.records.resize((size_t)pairs * kb); const uint8_t **const records = room.records.data();
+    for (int set = 0; set < pairs; set += DEEP) {                                  // they lie in the order of the file: all strips of a group
+        const uint8_t *record = w.side + w.at[first / SET + set / DEEP];
+        for (int b = 0; b < kb; b++) for (int e = 0; e < deep_of(set); e++) records[(size_t)(set + e) * kb + b] = record, record += side_bytes(CODE, record);
+    }
 
     int8_t *W = unpacked[0], *next = unpacked[1]; int32_t *now = sums[0][0], *other = sums[1][0]; __m512 d0 = _mm512_setzero_ps(), d1 = d0;
     tile_zero<4>(); tile_zero<5>(); tile_zero<6>(); tile_zero<7>();
     each<16>([&](auto i) __attribute__((always_inline)) { constexpr int I = decltype(i)::value; unpack<CODE, I>(q + 64 * (I / 4) + ROWS * (I % 4) * gap, gap, t, above, W); });
-    while (at.set < pairs) {
-        const int d = at.d, deep = deep_of(at.set), begin = at.b, end = start(at.cut + 1); const Spot begun = at; float *const total = totals[d][0][0];
-        if (d == 0 && at.cut == 0) for (int b = 0; b < kb; b++) for (int e = 0; e < deep; e++) records[e * kb + b] = record, record += side_bytes(CODE, record);      // they lie in the order of the file: all strips of a group
-        if (at.cut == 0) memset(total, 0, sizeof totals[0]);
+    while (at.cut < cuts) {
+        const int begin = at.b, end = start(at.cut + 1), strip = at.set + at.d, last = strip - (pairs - DEEP); const Spot begun = at;      // strip: a pair of them; last: its number among the last DEEP pairs, if it is not negative
+        float *const total = totals + TOTAL * (cuts > 1 ? strip : at.d); if (at.cut == 0) memset(total, 0, TOTAL * sizeof(float));
         const int8_t *acts = A.q + (size_t)begin * 8192; const float *scales = A.f + (size_t)begin * 64;
         // One double block, unpacked before, with its record. coming: the next one, later: the one after that. FIRST: of a stretch, so there are no sums of another one yet.
-        const auto block = [&](auto first_, const uint8_t *coming, const uint8_t *later, const uint8_t *own) __attribute__((always_inline)) {
-            constexpr bool FIRST = decltype(first_)::value; const uint8_t *from = coming, *line = later;
+        // ASK: for activations of the next stretch, from soon on.
+        const auto block = [&](auto first_, auto ask_, const uint8_t *coming, const uint8_t *later, const uint8_t *own, const int8_t *soon) __attribute__((always_inline)) {
+            constexpr bool FIRST = decltype(first_)::value, ASK = decltype(ask_)::value; const uint8_t *from = coming, *line = later;
             each<PAIRS>([&](auto pair) __attribute__((always_inline)) {
                 constexpr int U = decltype(pair)::value, V = (U + PAIRS - 1) % PAIRS, X = (U + 2 * PAIRS - 2) % PAIRS;      // V: the pair before, X: the one before that
                 const int8_t *const a = acts + U * next_pair; int32_t *const s = U % 2 ? other : now, *const z = U % 2 ? now : other;      // the sums of V and of X
@@ -90,6 +105,7 @@ template <int CODE, int PAIRS> __attribute__((noinline)) static void rows(const 
                     if constexpr (J < LATER) { if (!FIRST || U > 1) add<CODE, 32 - 2 * LATER + 2 * J>(z, f, total + 1024 * X, d0, d1), add<CODE, 33 - 2 * LATER + 2 * J>(z, f, total + 1024 * X, d0, d1); }
                     else if (!FIRST || U > 0) add<CODE, 2 * (J - LATER)>(s, f, total + 1024 * V, d0, d1), add<CODE, 2 * (J - LATER) + 1>(s, f, total + 1024 * V, d0, d1);
                     if constexpr (STEP % PAIRS == 0) { constexpr int I = STEP / PAIRS; unpack<CODE, I>(from, gap, t, above, next); if (I % 4 < 3) from += ROWS * gap; else from = coming + 64 * (I / 4 + 1); }
+                    if (ASK) _mm_prefetch((const char *)soon + U * next_pair + 128 * J, _MM_HINT_T1), _mm_prefetch((const char *)soon + U * next_pair + 128 * J + 64, _MM_HINT_T1);
                     constexpr int DONE = STEP * LINES / (16 * PAIRS);
                     each<(STEP + 1) * LINES / (16 * PAIRS) - DONE>([&](auto i) __attribute__((always_inline)) {
                         constexpr int L = DONE + decltype(i)::value; _mm_prefetch((const char *)line, _MM_HINT_T0); if (L % STREAMS < STREAMS - 1) line += gap; else line = later + 64 * (L / STREAMS + 1); });
@@ -99,16 +115,18 @@ template <int CODE, int PAIRS> __attribute__((noinline)) static void rows(const 
             std::swap(W, next); acts += 8192, scales += 64;
         };
         for (int b = begin; b < end; b++) {                                       // after the last block there is none to unpack, so that one stands in for it
-            const uint8_t *const self = place(at, q), *const *const r = &records[d * kb + b]; if (b + 4 < end) _mm_prefetch((const char *)r[4], _MM_HINT_T0), _mm_prefetch((const char *)r[4] + 64, _MM_HINT_T0);
+            const uint8_t *const self = place(at, q), *const *const r = &records[(size_t)strip * kb + b]; if (b + 4 < end) _mm_prefetch((const char *)r[4], _MM_HINT_T0), _mm_prefetch((const char *)r[4] + 64, _MM_HINT_T0);
             at = after(at); const uint8_t *const coming = place(at, self), *const later = place(after(at), self);
-            if (b == begin) block(std::true_type(), coming, later, *r); else block(std::false_type(), coming, later, *r);
+            if (b == begin) block(std::true_type(), std::false_type(), coming, later, *r, nullptr);
+            else if (asks && last >= 0) block(std::false_type(), std::true_type(), coming, later, *r, A.q + (size_t)start((begun.cut + 1) % cuts) * 8192 + (size_t)(last * (end - begin) + b - begin) * 2048);
+            else block(std::false_type(), std::false_type(), coming, later, *r, nullptr);
         }
         // The pipeline ends with every stretch: what is left of the last two pairs of position tiles, and after the last stretch the outputs.
         const float *const f = scales - 64 + (PAIRS - 2) * next_scales; float *const o = total + 1024 * (PAIRS - 2);
         each<2 * LATER>([&](auto r) __attribute__((always_inline)) { add<CODE, 32 - 2 * LATER + decltype(r)::value>(other, f, o, d0, d1); });
         each<4>([&](auto i) __attribute__((always_inline)) { constexpr int I = decltype(i)::value; tile_out<4 + I>(now + 256 * I); });
         each<32>([&](auto r) __attribute__((always_inline)) { add<CODE, decltype(r)::value>(now, f + next_scales, o + 1024, d0, d1); });
-        if (begun.cut == cuts - 1) for (int m = 0; m < M; m++) { float *const to = y + m * ldy + 32 * (begun.set + d); const float *const v = total + 32 * m; _mm512_storeu_ps(to, _mm512_load_ps(v)); _mm512_storeu_ps(to + 16, _mm512_load_ps(v + 16)); }
+        if (begun.cut == cuts - 1) for (int m = 0; m < M; m++) { float *const to = y + m * ldy + 32 * strip; const float *const v = total + 32 * m; _mm512_storeu_ps(to, _mm512_load_ps(v)); _mm512_storeu_ps(to + 16, _mm512_load_ps(v + 16)); }
     }
 }
 }
