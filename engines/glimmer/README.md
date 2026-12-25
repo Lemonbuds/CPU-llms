@@ -121,8 +121,8 @@ for ever, and at once the order of dependencies reports a cycle wrongly. In Engl
 | Six replies one token at a time, without drafts | 768 | 193 | 3.98 | |
 
 34 of the 38 answers that can be checked are right; the other four are `roman` and `distance`, cut at 768 tokens in both ways as with every set of weights here. Unchanged llama.cpp on the same
-machine, with 3-bit files of others that fit into this memory and the first ten prompts of HumanEval: 2.06 tokens per second with a drafter and 1.21 without. This engine wrote 15.5 with the first 3-bit set on the same prompts, in turns with it
-([the log](../../results/runs/README.md#glimmer-against-unchanged-llamacpp)).
+machine, in turns with this engine on ten prompts of HumanEval+, prompts included: 2.06 tokens per second with a drafter and 1.21 without, both with files of 3 bits that fit into this memory;
+this engine wrote 15.5 with its first 3-bit set ([the log](../../results/runs/README.md#glimmer-against-unchanged-llamacpp)). Meta's 4-bit file does not fit.
 
 **A sample of the document instead of all of it** (`Glimmer.sample`, off by default) shortens a round by about 19 ms. Its price on the whole model, measured at 6,000 places of the 40
 replies against a search that is exact in practice: the usual search is 0.58 away (KL x 1,000), the sample of 1,024 lots 0.94, one of 2,048 lots 0.74. That is small beside the 33 of the
@@ -654,6 +654,11 @@ accepted tokens per pass.
 
   With AVX2, 4-bit weights are faster to compute with than 3-bit ones, although there are more bytes to read: a block of 8,192 weights and 4 positions takes one core 0.28
   microseconds in 4 bits and 0.50 in 3 with VNNI, 0.39 and 0.90 without. So a computer with AVX2 and 24 GB of memory or more is better off with the 4-bit weights (`src/convert.py`).
+  The trellis codes of the newest 3-bit set take longest with AVX2, because their numbers stand in tables of 64 and AVX2 searches 16 at a time. Four layers and the output matrix take 127 to
+  178 ms with 4 positions with AVX2 and VNNI, and 41 with AVX-512. If output n looked only at the lower four of the six bits of a symbol and output n + 16 at the upper four, one search
+  would do for each: 56 to 75 ms, and nothing changes for AMX and AVX-512. Such tables were fitted to the output matrix and to white noise by least squares, in turns with the choice of the
+  symbols. They leave 2.0% more error than today's: .00526 of the energy of the scores instead of .00517, on rows that the fit did not see. They are in
+  `rounding/tables_of_16.txt`. No set of weights has them yet. A conversion takes ten hours, and the engine would need a code of its own for it.
   With the 3-bit set the whole model needs 13 GB, so 16 GB of memory is the least. Of `bench/test_engine.py` the cases `short` and `give` have run with an AVX2 build, the longer ones have not, and no other processor was timed.
 - ARM processors with dot products (Apple M1 and later, Neoverse N1 and later): `src/neon.h` makes a vector of 512 bits out of four of 128, and `src/system.h` holds what depends on
   the operating system, for Linux and macOS. In an emulator the kernel, attention and window tests pass, and text passes, draft trees and a draft of the small model have the same

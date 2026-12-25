@@ -25,7 +25,7 @@
 1 to 5 with the 16-bit cache of short contexts, with the 8-bit cache of long ones and with packed units of 6 bits. The texts are random tokens, with passages that occur twice, in
 messages.
 """
-import ctypes, functools, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+import ctypes, functools, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, time
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import glimmer
@@ -581,7 +581,10 @@ def test_sample(lib, weights):
         assert np.array_equal(again(32), got) and np.array_equal(again(8, 8 * FAR), got[8 * FAR:]), "the shape of the passes"
         g.rewind(8 * FAR), g.sample(0)
         assert np.array_equal(read(g, tokens[8 * FAR:], 64), want[8 * FAR:]), "all slots again"
-    assert max(shares) < .1 and all(a > 1.5 * b for a, b in zip(error, error[1:3])), (shares, error)
+    # A million lots are exact in practice, so what is left there is the error of the search over all slots, whose weights have 8 bits. The sample's own part has to fall
+    # with the root of its size: to a quarter with sixteen times the lots.
+    own = [math.sqrt(max(x * x - error[-1] ** 2, 0)) for x in error[:-1]]
+    assert max(shares) < .1 and all(a > 2 * b for a, b in zip(own, own[1:])), (shares, error)
     g.sample(0)
     assert np.array_equal(again(64), want), "all slots again"
     return f"{len(tokens)} positions, checksum {digest}; mean difference of the best logits from those of all slots {', '.join(f'{x:.4f}' for x in error)} with 32, 512, 8192 and a million lots"

@@ -40,6 +40,7 @@ Read these with care:
 - 127,377 tokens are 3,695 fewer than the 131,072 that "128K" stands for.
 - In the first two Glimmer rows 8 of the 40 replies were cut at 768 tokens.
 - In the speed runs of Lemon Drop the document had been read with Meta's INT4 weights. In a separate run the set read it by itself: again 26 of 26 questions, and 7 of 8 coding tasks passed all hidden tests.
+- The fourth set is not faster than Lemon Drop: with a short context, three runs of each in turns, a pass took 345 ms on average against 324. Its gains are 0.65 GB less memory and a smaller distance from the original.
 - In the long Lemon Drop run 272 MB, 2% of the weights, still came from the disk in every pass; the threads did not wait for them. With INT4 it was 1.2 GB, and they did.
 - llama.cpp was not given a document of this length. At its measured speed it would read Qwen's for nine hours or more.
 
