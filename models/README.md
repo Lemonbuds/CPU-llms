@@ -2,6 +2,7 @@
 
 | Name | What it is | Weights |
 |---|---|---|
+| [LemonGlimmer Hebrew 30B](lemon-glimmer-hebrew-30b/) | Hebrew-focused GGUF quantization of Meta’s Muse Glimmer 1.5 30B | 10.74 GB Standard or 10.46 GB Split. Weight publication pending |
 | [Lemon Drop 30B 3-bit](lemon-drop-30b-3bit/README.md) | Muse Glimmer 1.5 30B by Meta, rounded again to 3 and 4 bits | [Hugging Face](https://huggingface.co/Lemonbuds/Lemon-Drop-30B-3bit), 14.5 GB |
 | [T-Inkling2-Mini](https://huggingface.co/Lemonbuds/T-Inkling2-Mini-CPU-LLMs), name of its makers | the ternary Inkling 2 Mini by TernaryNet with its drafter, laid out for the engine | [Hugging Face](https://huggingface.co/Lemonbuds/T-Inkling2-Mini-CPU-LLMs), 8.1 GB |
 

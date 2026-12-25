@@ -1,0 +1,11 @@
+LemonGlimmer Hebrew 30B
+Based on Muse Glimmer 1.5 30B, Copyright Meta, Apache License 2.0.
+Source revision 4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa
+https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B
+
+Lemonbuds converted the text weights from BF16 to mixed-precision GGUF,
+adapted the normalization and rotary position layout for llama.cpp and
+omitted the vision components. Split also partitions the output vocabulary.
+The runtime patch modifies llama.cpp revision 5090ef2882aa8c665218b633b840ef48afd186c0.
+See LICENSE-llama.cpp for the upstream MIT licence.
+Muse and Meta are trademarks of Meta.

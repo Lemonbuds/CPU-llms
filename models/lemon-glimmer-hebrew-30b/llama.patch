@@ -1,0 +1,71 @@
+--- a/src/models/muse-glimmer.cpp
++++ b/src/models/muse-glimmer.cpp
+@@ -19,12 +19,25 @@
+     }
+ }
+ 
+-void llama_model_muse_glimmer::load_arch_tensors(llama_model_loader &) {
++void llama_model_muse_glimmer::load_arch_tensors(llama_model_loader & loader) {
+     LLAMA_LOAD_LOCALS;
+ 
+     tok_embd    = create_tensor(tn(LLM_TENSOR_TOKEN_EMBD,  "weight"), {n_embd, n_vocab}, 0);
+     output_norm = create_tensor(tn(LLM_TENSOR_OUTPUT_NORM, "weight"), {n_embd}, 0);
+-    output      = create_tensor(tn(LLM_TENSOR_OUTPUT,      "weight"), {n_embd, n_vocab}, 0);
++    if (loader.get_tensor_meta("output.low")) {
++        // No full output.weight. Never hand half a vocabulary to a shared-head draft.
++        if (n_embd != 6656 || n_vocab != 202048 || loader.get_tensor_meta("output.weight")) {
++            throw std::runtime_error("invalid Glimmer two-bank model");
++        }
++        auto * lo = create_tensor(tn(LLM_TENSOR_OUTPUT, "low"),  {n_embd, 181856}, 0);
++        auto * hi = create_tensor(tn(LLM_TENSOR_OUTPUT, "high"), {n_embd,  20200}, 0);
++        auto * id = create_tensor(tn(LLM_TENSOR_D2T, "direct"),  {n_vocab}, 0);
++        if (lo->type != GGML_TYPE_Q2_K || hi->type != GGML_TYPE_Q4_0 || id->type != GGML_TYPE_I32) {
++            throw std::runtime_error("wrong Glimmer bank types");
++        }
++    } else {
++        output = create_tensor(tn(LLM_TENSOR_OUTPUT, "weight"), {n_embd, n_vocab}, 0);
++    }
+ 
+     for (int i = 0; i < n_layer; ++i) {
+         auto & layer = layers[i];
+@@ -170,7 +183,39 @@
+     res->t_embd = cur;
+ 
+     // lm_head, followed by output multiplier
+-    cur = build_lora_mm(model.output, cur);
++    if (model.output) {
++        cur = build_lora_mm(model.output, cur);
++    } else {
++        // CPU only. d2t.direct holds all token IDs exactly once, low bank first.
++        auto tensor = [&](const char * name) {
++            auto * t = const_cast<ggml_tensor *>(model.get_tensor(name));
++            GGML_ASSERT(t != nullptr);
++            return t;
++        };
++        auto * ids = tensor("d2t.direct");
++        const int64_t vocab = 202048, positions = cur->ne[1];
++        if (!model.no_alloc()) {
++            GGML_ASSERT(ids->buffer && ggml_backend_buffer_is_host(ids->buffer) && ids->data);
++            std::vector<unsigned char> seen(vocab, 0);
++            for (int i = 0; i < vocab; ++i) {
++                const int32_t id = static_cast<const int32_t *>(ids->data)[i];
++                GGML_ASSERT(id >= 0 && id < vocab && !seen[id]);
++                seen[id] = 1;
++            }
++        }
++        auto * all = ggml_fill(ctx0, ggml_new_tensor_3d(ctx0, GGML_TYPE_F32, 1, vocab, positions), 0.0f);
++        auto scatter = [&](const char * bank, int64_t count, int64_t start) {
++            auto * raw = build_lora_mm(tensor(bank), cur);
++            GGML_ASSERT(raw->type == GGML_TYPE_F32 && raw->nb[0] == sizeof(float));
++            // Skip 3 and 5 trailing padding rows while preserving the stride between positions.
++            auto * part = ggml_view_3d(ctx0, raw, 1, count, positions, sizeof(float), raw->nb[1], 0);
++            auto * id = ggml_view_1d(ctx0, ids, count, start * sizeof(int32_t));
++            all = ggml_set_rows(ctx0, all, part, id);
++        };
++        scatter("output.low", 181853, 0);
++        scatter("output.high", 20195, 181853);
++        cur = ggml_reshape_2d(ctx0, all, vocab, positions);
++    }
+     cur = ggml_scale(ctx0, cur, hparams.f_logit_scale);
+ 
+     // Final logit tanh softcap (from gemma3.cpp).

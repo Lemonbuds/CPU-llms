@@ -27,6 +27,10 @@ On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, o
 People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions and quality scores are in
 [docs/results.md](docs/results.md), raw logs of the runs in [results/runs](results/runs/).
 
+## Hebrew-focused GGUF preview
+
+[LemonGlimmer Hebrew 30B](models/lemon-glimmer-hebrew-30b/) is a separate CPU quantization of Meta’s Glimmer with Hebrew in the calibration set. The 10.74 GB Standard file uses stock llama.cpp. The 10.46 GB Split file needs a patch. The long-context figures above apply only to the models and engines listed in the table.
+
 ## Why run a model this way
 
 - **No graphics card to buy or rent.** The models run in 8 to 16 GB of memory, or 24 GB for Meta's 4-bit weights.
