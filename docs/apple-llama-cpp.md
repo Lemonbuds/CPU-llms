@@ -24,6 +24,10 @@ The last column says what we could check afterwards. "Reported" means that we ha
 
 - None of the study's own compression ideas (repairing rows on demand, rounding-aware fitting, other precisions by layer, a quarter fewer hidden units) met the quality limit that it had set. They are not included.
 
+## Further measurements
+
+[Eight 32K configurations on the M3](../results/glimmer-m3/) compare the same inputs and IQ2 execution paths across three Glimmer checkpoints. Separate tests examine activation packing, the cost of repacked Q4_K weights and a draft filter that missed half the leading Hebrew candidates in its first diagnostic.
+
 ## Code
 
 [`patches/qwen-coder-apple`](../patches/qwen-coder-apple/) builds by itself. [`patches/glimmer-apple`](../patches/glimmer-apple/) has the kernels as sources for others to build in. The BitNet runtime for the M3 is not included, because a part of its sources is missing in our archive.

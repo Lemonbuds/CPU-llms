@@ -1,0 +1,13 @@
+metric,cells,wins,median_speed_ratio
+compiler_vs_prior,40,31,1.2020839803177688
+reuse_vs_repack,40,39,1.1195868471354546
+q4_vs_two_row,20,20,2.679262986986278
+q4_vs_ready_8x8,20,14,1.1417850658726127
+graphs_cache_vs_compiler,6,6,1.059713535940293
+graphs_compiler_vs_previous,6,4,1.090325257826545
+graphs_layout_40_vs_compiler,55,46,1.215037831815213
+graphs_layout_41_vs_compiler,15,9,1.0100190133240408
+graphs_layout_42_vs_compiler,15,3,0.9269941610786717
+repeat_cache_vs_compiler,6,2,0.9925052814326885
+repeat_compiler_vs_previous,6,5,1.19445370859607
+protected_head_vs_previous,72,64,2.270598806169745
