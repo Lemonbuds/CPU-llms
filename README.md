@@ -29,7 +29,7 @@ People read about five tokens a second. The rows were measured with different te
 
 ## Hebrew-focused GGUF preview
 
-[LemonGlimmer Hebrew 30B](models/lemon-glimmer-hebrew-30b/) is a separate CPU quantization of Meta’s Glimmer with Hebrew in the calibration set. The 10.74 GB Standard file uses stock llama.cpp. The 10.46 GB Split file needs a patch. The long-context figures above apply only to the models and engines listed in the table.
+[LemonGlimmer Hebrew 30B](models/lemon-glimmer-hebrew-30b/) is a separate CPU quantization of Meta’s Glimmer with Hebrew in the calibration set. The 10.74 GB [Standard](https://huggingface.co/Lemonbuds/LemonGlimmer-Hebrew-30B-GGUF/blob/main/LemonGlimmer-Hebrew-30B-Standard.gguf) file uses stock llama.cpp. The 10.46 GB [Split](https://huggingface.co/Lemonbuds/LemonGlimmer-Hebrew-30B-GGUF/blob/main/LemonGlimmer-Hebrew-30B-Split.gguf) file needs a patch. The long-context figures above apply only to the models and engines listed in the table.
 
 ## Why run a model this way
 
