@@ -13,10 +13,11 @@ PARTS = ["embed", "norm+quant", "sweep q g k v", "barrier", "attention", "sweep 
 
 
 def free_memory():
-    """Bytes that this process can still take: what the machine has left, or less if a control group limits it. File cache counts as free."""
+    """Bytes that this process can still take without pushing other programs out: what the machine has left, or less if a control group limits it. File cache
+    counts as free. On a Mac most pages that are called inactive belong to programs, so they do not."""
     if sys.platform == "darwin":
         text = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout; number = lambda name: int(re.search(name + r"\D+(\d+)", text)[1])
-        return number("page size of") * sum(number("Pages " + kind) for kind in ("free", "inactive", "speculative", "purgeable"))
+        return number("page size of") * sum(number(kind) for kind in ("Pages free", "Pages purgeable", "File-backed pages"))
     number = lambda path: int(open(path).read().split()[0]); table = lambda path: {l.split()[0].rstrip(":"): int(l.split()[1]) for l in open(path) if l.split()[1].isdigit()}
     free = [table("/proc/meminfo")["MemAvailable"] * 1024]
     for line in open("/proc/self/cgroup"):
@@ -31,6 +32,12 @@ def free_memory():
     return min(free)
 
 
+def later_memory():
+    """Bytes that the engine may take in the end, from programs that rest: three quarters of the memory on a Mac, which says when it is short of it. 0: no more than
+    there is at the start."""
+    return int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) // 4 * 3 if sys.platform == "darwin" else 0
+
+
 def open_tokenizer(path):
     """The model's tokenizer, from tokenizer.json. Version 1.0 of the package `tokenizers` compiles it before use."""
     from tokenizers import Tokenizer
@@ -39,23 +46,53 @@ def open_tokenizer(path):
 
 
 class Glimmer:
-    def __init__(self, lib, weights, cap=4096, room=None, streamed=-1, back=2048, compact=-1, shorter=False):
-        """cap: positions of context. room: bytes that the engine may take, by default what is free but for a reserve. streamed: matrices that every pass
+    def __init__(self, lib, weights, cap=4096, room=None, streamed=-1, back=2048, compact=-1, shorter=False, later=None, hold=False, fading=False):
+        """cap: positions of context. room: bytes that the engine may take at the start, by default what is free but for a reserve. later: bytes that it may take in
+        the end, step by step while the system is calm (balance.h), by default later_memory(), or no more than `room` if that is given. It does not open with more, and on a Mac
+        leaves at first what the system keeps free for itself. streamed: matrices that every pass
         reads from the disk, -1: the engine measures the disk and decides. back: how far a context longer than the window can be rewound (memory: 60 KB a
         position); further back it has to be read again or loaded. compact: keys and values of the global layers in 8 bits instead of BF16 (7 KB a
         position instead of 13) and the faster attention for them (far.h); -1: for more than 32768 positions. It needs grids.bin beside the weights. shorter: if
-        memory has no room for a context of `cap` positions beside all weights it gets fewer, down to 32768, before a pass has to read weights from the disk."""
+        memory has no room for a context of `cap` positions beside all weights it gets fewer, down to 32768, before a pass has to read weights from the disk.
+        hold: the weights stay in memory whatever other programs need, see hold(). fading: on a Mac, macOS may take back weights between two passes as soon as other
+        programs need memory, and the engine reads them again from the disk (fading.h)."""
         c = self.c = ctypes.CDLL(lib); p = ctypes.c_void_p; i = ctypes.c_int
-        for f, r, a in (("gx_open2", p, [ctypes.c_char_p, i, ctypes.c_size_t, i, i, i]), ("gx_plan", None, [p, p]), ("gx_context", i, [p]), ("gx_cap", i, [p]), ("gx_amx", i, []), ("gx_rewind", i, [p, i]), ("gx_back", i, [p, i]), ("gx_skip_draft", None, [p]), ("gx_exact", None, [p, i]),
+        for f, r, a in (("gx_open3", p, [ctypes.c_char_p, i, ctypes.c_size_t, ctypes.c_size_t, i, i, i]), ("gx_plan", None, [p, p]), ("gx_thrift", None, [p, i]), ("gx_hold", None, [p, i]), ("gx_give", ctypes.c_size_t, [p, ctypes.c_size_t]), ("gx_home", ctypes.c_size_t, [p, ctypes.c_size_t]), ("gx_context", i, [p]), ("gx_cap", i, [p]), ("gx_amx", i, []), ("gx_rewind", i, [p, i]), ("gx_back", i, [p, i]), ("gx_skip_draft", None, [p]), ("gx_exact", None, [p, i]), ("gx_sample", i, [p, i, i]), ("gx_stages", None, [p, i]), ("gx_draft_stages", None, [p, i]),
                         ("gx_save", None, [p, ctypes.c_char_p, i]), ("gx_load", i, [p, ctypes.c_char_p, i]), ("gx_long_calls", ctypes.c_longlong, [p]), ("gx_forward", None, [p, i, p, p, p, p, p]), ("gx_score", None, [p, i, p, p, p, p, p]), ("gx_commit", None, [p, i, p]),
                         ("gx_inject", None, [p]), ("gx_fine", None, [p, i]), ("gx_draft", None, [p, i, p, p]), ("gx_view", None, [p, i]), ("gx_ahead", None, [p, i]), ("gx_children", None, [p, i, i, ctypes.c_float, i, p, p]), ("gx_look", None, [p, p]), ("gx_many", None, [p, i, p, p, p, p, p, p]), ("gx_copy", None, [p, i, i, i, i]), ("gx_features", p, [p]), ("gx_clock", None, [p, p, i])):
             getattr(c, f).restype = r; getattr(c, f).argtypes = a
-        self.e = c.gx_open2(str(weights).encode(), cap, int(room or free_memory() - RESERVE), -2 if shorter else streamed, back, compact); self.cap = c.gx_cap(self.e); self.compact = compact > 0 or compact < 0 and cap > 32768; self.step = 96; self.tokens = []; self.same_bits = True; self.last = None; self.cost, self.reach, self.ahead = Cost(bool(c.gx_amx())), Reach(bool(c.gx_amx())), BLOCK      # tokens: what the context holds
+        if later is None: later = 0 if room else later_memory()
+        room = room or free_memory() - RESERVE
+        if later: room = min(room, later)
+        if fading: c.gx_open4.restype, c.gx_open4.argtypes, c.gx_fading.restype, c.gx_fading.argtypes, c.gx_again.restype, c.gx_again.argtypes = p, [ctypes.c_char_p, i, ctypes.c_size_t, ctypes.c_size_t, i, i, i, i], None, [p, i], ctypes.c_double, [p]
+        numbers = str(weights).encode(), cap, int(room), int(later), *([1] if fading else []), -2 if shorter else streamed, back, compact
+        self.e = (c.gx_open4 if fading else c.gx_open3)(*numbers); self.cap = c.gx_cap(self.e); self.compact = compact > 0 or compact < 0 and cap > 32768; self.step = 96; self.tokens = []; self.same_bits = True; self.last = None; self.cost, self.reach, self.ahead = Cost(bool(c.gx_amx())), Reach(bool(c.gx_amx())), BLOCK      # tokens: what the context holds
+        self.fading = fading
+        if hold: self.hold()
 
     n = property(lambda s: s.c.gx_context(s.e))
 
     def plan(self):
         a = np.empty(6); self.c.gx_plan(self.e, a.ctypes.data); return dict(zip(("streamed matrices", "weights in memory, bytes", "share of the weights unpacked", "disk, bytes per second", "read from the disk every pass, bytes", "context and work space, bytes"), a.tolist()))
+
+    def give(self, bytes):
+        """Between two passes: matrices leave the memory until the engine takes at least so many bytes less, and every pass reads them from the disk. The engine does
+        this by itself when the system takes its memory for other programs, and brings them home when there is room again (give.h); gx_thrift(e, 0) forbids it.
+        Returns the bytes that are free now, 0 if there are not enough matrices for a change."""
+        return self.c.gx_give(self.e, int(bytes))
+
+    def hold(self, on=True):
+        """The weights stay in memory, or no longer. The system then takes what other programs have not used for long, and these are slow when they need it again. On
+        a Mac matrices come home even while the system is short of memory, 1 GB at a time, and leave again when it says that this is critical."""
+        self.c.gx_hold(self.e, int(on))
+
+    def again(self):
+        """Bytes that had to be read again since the last call because the system had taken them back (fading)."""
+        return self.c.gx_again(self.e) if self.fading else 0.0
+
+    def bring_home(self, bytes):
+        """The way back, for matrices that were in memory at the start. Returns their bytes."""
+        return self.c.gx_home(self.e, int(bytes))
 
     def forward(self, tokens, parents=None, need=None):
         """One pass over new nodes. Returns ids and final logits, [nodes that need logits][64], best first."""
@@ -115,6 +152,12 @@ class Glimmer:
         """Reference mode for tests: the global layers use the arithmetic of short contexts at any length (slow)."""
         self.c.gx_exact(self.e, int(on))
 
+    def sample(self, lots=1024, least=16384):
+        """The global layers look at a sample of the slots in 8 bits instead of all of them, once there are `least` of them (sample.h): 128 thousand take a bit more
+        than half the time then. Slots of more than 1 / lots of a query's total weight are always in it, the others with odds in proportion to their weight; which ones
+        are drawn depends only on the context. lots=0: all slots again. False if the engine keeps its context in another form."""
+        return bool(self.c.gx_sample(self.e, int(lots), int(least)))
+
     def save(self, directory, since=0):
         """The context to a directory. since: positions that an earlier save to the same directory already wrote."""
         os.makedirs(directory, exist_ok=True); self.c.gx_save(self.e, str(directory).encode(), since); np.save(os.path.join(directory, "tokens.npy"), np.array(self.tokens, np.int32))
@@ -143,6 +186,10 @@ class Glimmer:
     def features(self, rows):
         return np.ctypeslib.as_array(ctypes.cast(self.c.gx_features(self.e), ctypes.POINTER(ctypes.c_float)), (rows, 5, 6656))
 
+    def from_disk(self):
+        """The bytes of weights that every pass reads from the disk now, and the seconds that passes have waited for them since the clock was last set to zero."""
+        plan, clock = np.empty(6), np.empty(16); self.c.gx_plan(self.e, plan.ctypes.data); self.c.gx_clock(self.e, clock.ctypes.data, 0); return float(plan[4]), float(clock[13])
+
     def clock(self, reset=True):
         a = np.empty(16); self.c.gx_clock(self.e, a.ctypes.data, int(reset)); return dict(zip(PARTS, a))
 
@@ -167,13 +214,14 @@ class Glimmer:
         return r
 
 
-def best_first(children, anchor, width, depth=BLOCK - 1, echo=None, least=0.0, draw=None):
+def best_first(children, anchor, width, depth=BLOCK - 1, echo=None, least=0.0, draw=None, cost=None):
     """The `width` most probable nodes of the first `depth` levels after the token `anchor`, as tokens, parents (-1: the anchor) and log probabilities; fewer
     when the next ones are less probable than `least`, but always an odd number, so that with the anchor a pass has an even number of positions (the attention
-    over a long context takes them in pairs). A node's children are the drafter's words after it, children(level, token), of which there are none behind the
-    levels that it filled, and, with an Echo, what followed its path elsewhere in the text. draw(level, words, log probabilities): the log probabilities when
-    the random numbers of a draw are known (Pick.foresee)."""
-    heap, tok, par, p, paths = [], [], [], [], [()]
+    over a long context takes them in pairs). With a cost it is the number of nodes for which the tokens to expect less the cost of the pass are most. cost: that
+    of passes with 0, 1, 2 ... width + 1 positions, in tokens (Cost.times, times the tokens in a unit of it). A node's children are the drafter's words after it,
+    children(level, token), of which there are none behind the levels that it filled, and, with an Echo, what followed its path elsewhere in the text.
+    draw(level, words, log probabilities): the log probabilities when the random numbers of a draw are known (Pick.foresee)."""
+    heap, tok, par, p, paths = [], [], [], [], [()]; gain = most = 0.0; size = 0  # gain: tokens to expect less the cost, against no nodes; the most so far, and with how many
     def grow(node, level, before, c):
         if level >= depth: return
         places, own = children(level, before); length, follow = echo.after(paths[node + 1]) if echo else (0, None)
@@ -192,11 +240,16 @@ def best_first(children, anchor, width, depth=BLOCK - 1, echo=None, least=0.0, d
         for t, j, q in found: heapq.heappush(heap, (c - q, level, j, node, t))
     grow(-1, 0, anchor, 0.0)
     while heap and len(tok) < width:
-        c, level, _, q, t = heapq.heappop(heap)
-        if len(tok) % 2 and math.exp(-c) < least: break
+        c, level, _, q, t = heapq.heappop(heap); n, chance = len(tok), math.exp(-c)
+        if cost is None:
+            if n % 2 and chance < least: break
+        else:
+            if gain + cost[n + 1] + max(chance * i - cost[n + 1 + i] for i in range(1, width - n + 1)) <= most: break      # the nodes to come are no more probable
+            gain += chance + cost[n + 1] - cost[n + 2]
+            if gain > most: most, size = gain, n + 1
         tok.append(t); par.append(q); p.append(-c); paths.append(paths[q + 1] + (t,))
         if len(tok) < width: grow(len(tok) - 1, level + 1, t, c)
-    return tok, par, p
+    return (tok, par, p) if cost is None else (tok[:size], par[:size], p[:size])
 
 
 class Echo:
@@ -339,40 +392,52 @@ STOP = (200001, 200008)                         # end of text, end of turn
 
 
 class Cost:
-    """What a position adds to the time of a round, as a share of the time that a round takes without any. A draft tree gets one more node while its probability
-    is worth that. Measured in every round, because it depends on the machine: with AMX the 16 positions of a pass take little longer than one, without it a
-    position can cost a quarter of the rest, and the best trees are small. Least squares over the rounds so far, of which each new one takes away half a percent of the
-    weight. It begins with made-up rounds as they are usual with and without AMX."""
-    USUAL = {True: (0.003, 1.2e-7), False: (0.12, 4e-7)}                          # the share, and what every token of context adds to it
-    BEGIN, KEEP = 4, 0.995                                                        # weight of either made-up round; of all rounds so far when there is a new one
+    """What a round costs by the number of positions in its pass, for the size of the draft trees. That depends on the machine and on the length of the context, so
+    every round is measured. With AMX 16 positions take a fifth longer than one. Without it four take little longer than one, because the weights have to be fetched
+    either way, and from there on every position has its price. So the time is a line with bends at 4 and at 8 positions: least squares over the rounds so far and
+    some made-up ones, which stay, so that rounds of one size only cannot lead it astray. Each round counts by its time against that of the rounds just
+    before it, because other programs make all sizes slower. The unit is the time of a round without any positions.
 
-    def __init__(self, amx=True): self.amx, self.sums, self.share, self.context = amx, None, 0.0, 0
+    If weights come from the disk, most of the round may be waiting for them. The disk needs its time whatever the threads do meanwhile, so more positions cost
+    next to nothing until their work takes as long. The waiting is kept out of the line, and a round waits as much less as it has more to do, most of the time."""
+    BENDS = 4, 8                                                                  # below: what a position adds, how much more behind each bend, and what every token of context adds to that
+    USUAL = {True: ((0.003, 0.8e-7), (0, 0), (0, 0)), False: ((0.06, 2.5e-7), (0.03, 1e-7), (0.04, 1.5e-7))}
+    RATE = {True: 2.3, False: 1.5}                                                # usual tokens in a unit
+    BEGIN, KEEP, NEAR = 8, 0.998, 16                                              # weight of each made-up size, and of all rounds so far when there is a new one; rounds that tell the present pace
+    HIDDEN, FORGET = 0.9, 0.995                                                   # share of the work that goes on while the disk reads; what a round without waiting leaves of the time that the disk is thought to need
 
-    def usual(self, n): return self.USUAL[self.amx][0] + self.USUAL[self.amx][1] * n
+    def __init__(self, amx=True):
+        self.usual, self.rate, self.context, self.pace = np.array(self.USUAL[amx]), self.RATE[amx], 0, 0.0; self.products, self.sums = np.zeros((4, 4)), np.zeros(4)
+        self.reading = self.streamed = 0.0                                        # how long the disk needs for a round, as far as rounds have had to wait for it; bytes that it reads meanwhile
+        made = np.array([self.terms(m) for m in (2, 4, 8, 16)]); self.made = self.BEGIN * made.T @ made
 
-    def position(self, n):
-        """The share after n tokens of context."""
-        return self.usual(n) if self.sums is None else self.share
+    def terms(self, positions): return np.array([1, positions] + [max(positions - x, 0) for x in self.BENDS], float)
 
-    @staticmethod
-    def round(positions, seconds): return np.array([1, positions, positions ** 2, seconds, positions * seconds], float)
+    def line(self, n):
+        """Its values: at 0 positions, what a position adds, and what it adds more behind each bend."""
+        usual = np.append(1, self.usual @ (1, n)); known = self.products[0] @ usual; scale = self.sums[0] / known if known else 1
+        return np.linalg.solve(self.products + self.made, self.sums + scale * (self.made @ usual))
 
-    def line(self):
-        """Seconds of a round without positions, and of a position; None while nearly all rounds have the same number of them."""
-        w, m, mm, t, mt = self.sums; spread = w * mm - m * m
-        if spread < 4 * w * w: return None
-        each = (w * mt - m * t) / spread; return (t - each * m) / w, each
+    def streams(self, bytes):
+        """From now on a round reads so much from the disk."""
+        if bytes != self.streamed: self.reading *= bytes / self.streamed if self.streamed else 0; self.streamed = bytes
 
-    def add(self, n, positions, seconds):
-        """A round with so many positions, after n tokens, took so long."""
-        if self.sums is None:
-            self.context, self.share = n, self.usual(n); rest = seconds / (1 + self.share * positions)
-            self.sums = sum(self.BEGIN * self.round(m, rest * (1 + self.share * m)) for m in (2, 16))
-        elif abs(n - self.context) > 1000 + self.context / 4: self.sums *= 0.2; self.context = n      # in a much longer or shorter context a position costs something else
-        line = self.line()
-        if line: seconds = min(seconds, 2 * max(line[0] + line[1] * positions, 0.0))                   # a round that had to wait for something else
-        self.sums = self.KEEP * self.sums + self.round(positions, seconds); line = self.line()
-        if line: self.share = min(max(line[1] / max(line[0], 1e-9), self.USUAL[True][0]), 1.0)
+    def times(self, n, most):
+        """Of rounds with 0, 1 ... `most` positions after n tokens of context. An odd number counts as the next even one: the attention over a long context takes
+        the positions in pairs."""
+        line = self.line(n); times = np.maximum.accumulate([self.terms(m + m % 2) @ line for m in range(most + 1)])
+        return times + np.maximum(self.reading - self.HIDDEN * times, 0)
+
+    def add(self, n, positions, seconds, waited=0.0):
+        """A round with so many positions, after n tokens, took so long, and `waited` of that for weights from the disk."""
+        if abs(n - self.context) > 1000 + self.context / 4: self.products *= 0.2; self.sums *= 0.2; self.context = n       # there a position costs something else
+        x = self.terms(positions); expected = float(x @ self.line(n)); pace = max(seconds - waited, 1e-9) / expected; near = self.NEAR if self.pace else 1; self.pace = self.pace or pace
+        pace = min(pace, 1.5 * self.pace)                                         # a round that had to wait for something else
+        self.products = self.KEEP * self.products + np.outer(x, x); self.sums = self.KEEP * self.sums + pace / self.pace * expected * x
+        self.pace += (pace - self.pace) / self.NEAR
+        hidden = self.HIDDEN * expected                                           # of the reading, behind the work
+        if waited > 0.02 * seconds: self.reading += (waited / self.pace + hidden - self.reading) / near
+        else: self.reading = min(self.reading, hidden) * self.FORGET
 
 
 class Reach:
@@ -394,18 +459,20 @@ def generate(g, prompt, count, width=15, pick=Pick(), stop=STOP, on_round=None, 
     """Tokens after `prompt`. width: nodes of the draft tree per pass, 0 for plain decoding. copies: drafts also from the part of the text that the drafter
     does not see. The output is that of plain decoding: a draft is only kept where the target picks the same token (with Tilted it is another one).
     on_tokens(new tokens) is called when there are some."""
-    ids, z = g.prompt(list(prompt), width > 0); start = len(prompt); out = [pick(ids[0], z[0], start)]; echo = Echo(list(prompt) + out) if width and copies else None; cost = 0.0
+    ids, z = g.prompt(list(prompt), width > 0); start = len(prompt); out = [pick(ids[0], z[0], start)]; echo = Echo(list(prompt) + out) if width and copies else None; spent = 0.0
     if on_tokens: on_tokens(out[:])
     children = g.children if pick.t <= 0 else lambda level, before: g.children(level, before, TOP)    # a draw may lift a word from far down the drafter's list
     while len(out) < count and out[-1] not in stop:
         t0 = time.perf_counter(); tok, par = [out[-1]], [-1]
         if width:
-            node = g.cost.position(g.n); rate = (16 + len(out)) / (5 + cost)      # tokens for the cost so far, begun with a typical value
+            streamed, waited = g.from_disk(); g.cost.streams(streamed)
+            times = g.cost.times(g.n, width + 1); rate = (16 + len(out)) / (16 / g.cost.rate + spent)       # tokens for the time so far, begun with a usual value
             at = start + len(out); draw = None if pick.t <= 0 else lambda level, words, logs: pick.foresee(at + level, words, logs)
             g.look_ahead(g.reach.positions()); g.draft(out[-1])
-            a, b, _ = best_first(children, out[-1], width, depth=FAR - 1 - g.n % FAR if g.compact else BLOCK - 1, echo=echo, least=node * rate, draw=draw); tok += a; par += [i + 1 for i in b]; cost += 1 + node * len(tok)
+            a, b, _ = best_first(children, out[-1], width, depth=FAR - 1 - g.n % FAR if g.compact else BLOCK - 1, echo=echo, draw=draw, cost=(rate * times).tolist())
+            tok += a; par += [i + 1 for i in b]; spent += times[len(tok)]
         t1 = time.perf_counter(); ids, z = g.forward(tok, par); path, new = pick.follow(tok, par, ids, z, start + len(out), count - len(out), stop); out += new; g.commit(path); t2 = time.perf_counter()
-        if width: g.cost.add(g.n, len(tok), t2 - t0); g.reach.add(par)
+        if width: g.cost.add(g.n, len(tok), t2 - t0, max(g.from_disk()[1] - waited, 0)); g.reach.add(par)
         if echo: echo.extend(new)
         if on_round: on_round(len(path), t1 - t0, t2 - t1)
         if on_tokens: on_tokens(new)

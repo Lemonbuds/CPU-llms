@@ -19,15 +19,22 @@
 #include <vector>
 #include "same.h"
 #include "system.h"
+#include "balance.h"
 #include "sweep.h"
 #include "far.h"
 #include "words.h"
+#include "stream.h"
 
 #ifndef THREADS
 #define THREADS 4                                                                // 2, 4, 8 or 16. All measurements are with 4.
 #endif
 #ifndef EXTRA
 #define EXTRA 0                                                                  // more threads, for a processor with 6, 10 or 12 cores: they take part in the passes that go in stages (free_pass.h)
+#endif
+#ifdef IN_TURN
+static bool helped = EXTRA > 0;                                                  // do they? bench/machine.cpp compares passes with and without them
+#else
+constexpr bool helped = EXTRA > 0;
 #endif
 enum { D = 6656, F = 19968, HD = 128, QH = 32, VOCAB = 202048, T = THREADS, ALL = T + EXTRA, HEADS = QH / T, SIDES = T / 2, TOP = 64, BLOCK = 16, DL = 5, RANK = 256, TAPS = 4 * D / 16, MASK_TOKEN = 201818,
        DG = D / 256, FG = F / 256, EMBED_ROW = D / 2 + 4 * DG, EMBED8_ROW = D + 64 };
@@ -37,12 +44,7 @@ static double now() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.t
 [[noreturn]] static void die(const char *what, const char *name = "") { fprintf(stderr, "engine: %s %s\n", what, name); exit(1); }
 
 // ---- memory ------------------------------------------------------------------------------------------------------------------------
-static void *huge(size_t n) {                                                     // zeroed, 2 MB pages where the kernel gives them, touched lazily
-    const size_t H = 2u << 20; n = (n + H - 1) & ~(H - 1);
-    char *p = (char *)mmap(0, n + H, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (p == MAP_FAILED) die("mmap");
-    p = (char *)(((uintptr_t)p + H - 1) & ~(uintptr_t)(H - 1)); system_::large_pages(p, n); return p;
-}
+static void *huge(size_t n) { void *const p = system_::region(n); if (!p) die("mmap"); return p; }       // zeroed, large pages where the kernel gives them, touched lazily; system_::unmap(p, n)
 // Everything but the weights comes from one region, so that small arrays do not cost a huge page each. Pages are taken when first touched.
 static char *arena = 0; static size_t arena_used = 0, arena_size = 0;
 template <class X> static X *block(size_t n) {
@@ -53,34 +55,35 @@ template <class X> static X *block(size_t n) {
 // ---- threads: workers spin inside a job and sleep between jobs ---------------------------------------------------------------------------
 struct Pool {
     typedef void (*Work)(void *, int);
-    struct Job { Work f; void *c; bool free; } jobs[4] = {};                       // the last ones, by their number modulo four. free: its threads do not wait for each other, and it is over when one of them says so (free_pass.h)
+    struct Job { Work f; void *c; int team; } jobs[4] = {};                        // the last ones, by their number modulo four. team: so many threads do it, and it is over when they are; 0: all, who do not wait for each other, and it is over when one of them says so (free_pass.h)
     std::vector<std::thread> th; alignas(64) std::atomic<uint32_t> seq{0}; alignas(64) std::atomic<int> left{0}; alignas(64) std::atomic<uint32_t> in{0}, epoch{0}; alignas(64) std::atomic<uint32_t> over{0};      // over: the last free job that is
-    static void setup(int cpu) {
-        system_::stay_on(cpu);
+    static void setup(int cpu, bool helps) {
+        if (helps) system_::help_on(cpu); else system_::stay_on(cpu);
         if (!tiles_on()) die("the kernel does not grant AMX");
     }
     void start() {
         const std::vector<int> cpu = system_::processors(); far_::crowded = cpu.size() < ALL;
         for (int t = 0; t < ALL; t++) th.emplace_back([this, t, on = cpu[t % cpu.size()]] {
-            setup(on);
+            setup(on, t >= T);
             for (uint32_t seen = 0;;) {
                 uint32_t n; Job j;
                 while ((n = seq.load(std::memory_order_acquire)) == seen) system_::sleep_while(seq, seen);
                 j = jobs[n % 4]; std::atomic_thread_fence(std::memory_order_acquire); if (seq.load(std::memory_order_relaxed) - n > 2) continue;      // overwritten meanwhile: free jobs that are over long ago
-                seen = n; if (j.free) j.f(j.c, t); else if (t < T) { j.f(j.c, t); if (left.fetch_sub(1, std::memory_order_acq_rel) == 1) system_::wake(left, 1); }
+                seen = n; if (!j.team) { if (t < T || helped) j.f(j.c, t); } else if (t < j.team) { j.f(j.c, t); if (left.fetch_sub(1, std::memory_order_acq_rel) == 1) system_::wake(left, 1); }
             }
         });
     }
     uint32_t next() const { return seq.load(std::memory_order_relaxed) + 1; }      // number of the next job
-    void give(Work f, void *c, bool free) { jobs[next() % 4] = {f, c, free}; seq.fetch_add(1, std::memory_order_release); system_::wake(seq, ALL); }
-    void run(Work f, void *c) {
-        left.store(T, std::memory_order_relaxed); give(f, c, false);
+    void give(Work f, void *c, int team) { jobs[next() % 4] = {f, c, team}; seq.fetch_add(1, std::memory_order_release); system_::wake(seq, ALL); }
+    void run(Work f, void *c, int team = T) {
+        left.store(team, std::memory_order_relaxed); give(f, c, team);
         for (int v; (v = left.load(std::memory_order_acquire));) system_::sleep_while(left, v);
     }
     void run_free(Work f, void *c) {
-        const uint32_t n = next(); give(f, c, true);
+        const uint32_t n = next(); give(f, c, 0);
         for (uint32_t v; (v = over.load(std::memory_order_acquire)) != n;) system_::sleep_while(over, v);
     }
+    void gather() { run([](void *, int) {}, 0, ALL); }                             // returns when no thread is in a pass any more, not even one that was absent
     void end_free(uint32_t n) { over.store(n, std::memory_order_release); system_::wake(over, 1); }
     template <class F> void barrier(F &&last) {                                   // the last thread to arrive runs last() before the others go on
         const uint32_t e = epoch.load(std::memory_order_relaxed);
@@ -165,8 +168,9 @@ static void attend(const KV &c, int first, int base, int n, const float *q, int 
         const uint16_t *k0 = c.k + (size_t)chunk * c.stride, *k1 = k0 + K16; float *s = S + p - first;
         _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3);
         for (int j = 0; j < 4; j++) {
-            _tile_loadd(4, qb[0] + 32 * j, HD * 2); _tile_loadd(6, k0 + 512 * j, 64); _tile_dpbf16ps(0, 4, 6); _tile_loadd(7, k1 + 512 * j, 64); _tile_dpbf16ps(1, 4, 7);
-            if (two) { _tile_loadd(5, qb[16] + 32 * j, HD * 2); _tile_dpbf16ps(2, 5, 6); _tile_dpbf16ps(3, 5, 7); }
+            _tile_loadd(4, qb[0] + 32 * j, HD * 2); _tile_loadd(6, k0 + 512 * j, 64); _tile_dpbf16ps(0, 4, 6); _tile_loadd(7, k1 + 512 * j, 64); _tile_dpbf16ps(1, 4, 7); TILE_FREE(4);
+            if (two) { _tile_loadd(5, qb[16] + 32 * j, HD * 2); _tile_dpbf16ps(2, 5, 6); _tile_dpbf16ps(3, 5, 7); TILE_FREE(5); }
+            TILE_FREE(6); TILE_FREE(7);
             ask(HD / 4);
         }
         _tile_stored(0, s, row); _tile_stored(1, s + 16, row); if (two) { _tile_stored(2, s + (size_t)16 * cap, row); _tile_stored(3, s + (size_t)16 * cap + 16, row); }
@@ -196,8 +200,9 @@ static void attend(const KV &c, int first, int base, int n, const float *q, int 
         _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3);
         for (int p = first, chunk = chunk0; p < whole; p += 32, w0 += 32, w1 += 32, chunk = after(chunk)) {
             const uint16_t *v = c.v + (size_t)chunk * c.stride + 2 * d;
-            _tile_loadd(4, w0, row); _tile_loadd(6, v, V2 * 2); _tile_dpbf16ps(0, 4, 6); _tile_loadd(7, v + 32, V2 * 2); _tile_dpbf16ps(1, 4, 7);
-            if (two) { _tile_loadd(5, w1, row); _tile_dpbf16ps(2, 5, 6); _tile_dpbf16ps(3, 5, 7); }
+            _tile_loadd(4, w0, row); _tile_loadd(6, v, V2 * 2); _tile_dpbf16ps(0, 4, 6); _tile_loadd(7, v + 32, V2 * 2); _tile_dpbf16ps(1, 4, 7); TILE_FREE(4);
+            if (two) { _tile_loadd(5, w1, row); _tile_dpbf16ps(2, 5, 6); _tile_dpbf16ps(3, 5, 7); TILE_FREE(5); }
+            TILE_FREE(6); TILE_FREE(7);
         }
         _tile_stored(0, C[0], 64); _tile_stored(1, C[1], 64); _tile_stored(2, C[2], 64); _tile_stored(3, C[3], 64);
         for (int i = 0; i < nq; i++) { memcpy(out + i * HD + d, C[2 * (i / 16)] + 16 * (i % 16), 64); memcpy(out + i * HD + d + 16, C[2 * (i / 16) + 1] + 16 * (i % 16), 64); }
@@ -248,9 +253,9 @@ template <bool TWO, class F> static inline void long_batch(const Flow &m, const 
         if (k) { _tile_zero(0); _tile_zero(1); if (TWO) { _tile_zero(2); _tile_zero(3); } }
         for (int d = 0; d < 4; d++) {
             const int r = 4 * STEP * d; tile_rows(low);
-            if (k) { _tile_loadd(4, q0 + 32 * d, HD * 2); _tile_loadd(6, k + 512 * d, 64); _tile_dpbf16ps(0, 4, 6); } two(r);
-            if (k) { _tile_loadd(7, k + K16 + 512 * d, 64); _tile_dpbf16ps(1, 4, 7); } two(r + 2); ask();
-            if (TWO) { tile_rows(high); if (k) { _tile_loadd(5, q1 + 32 * d, HD * 2); _tile_dpbf16ps(2, 5, 6); } two(r + 4); if (k) _tile_dpbf16ps(3, 5, 7); two(r + 6); }
+            if (k) { _tile_loadd(4, q0 + 32 * d, HD * 2); _tile_loadd(6, k + 512 * d, 64); _tile_dpbf16ps(0, 4, 6); if (!TWO) TILE_FREE(6); } two(r);
+            if (k) { _tile_loadd(7, k + K16 + 512 * d, 64); _tile_dpbf16ps(1, 4, 7); TILE_FREE(4); if (!TWO) TILE_FREE(7); } two(r + 2); ask();
+            if (TWO) { tile_rows(high); if (k) { _tile_loadd(5, q1 + 32 * d, HD * 2); _tile_dpbf16ps(2, 5, 6); TILE_FREE(6); } two(r + 4); if (k) { _tile_dpbf16ps(3, 5, 7); TILE_FREE(5); TILE_FREE(7); } two(r + 6); }
         }
         FAR_BAR; if (k) { float *x = s[j & 1][0]; _tile_stored(0, x, 128); _tile_stored(1, x + 16, 128); if (TWO) { _tile_stored(2, x + 512, 128); _tile_stored(3, x + 528, 128); } } FAR_BAR;
     }
@@ -259,8 +264,9 @@ template <bool TWO, class F> static inline void long_batch(const Flow &m, const 
         _tile_loadd(0, acc, 64); _tile_loadd(1, acc + 256, 64); if (TWO) { _tile_loadd(2, acc + 512, 64); _tile_loadd(3, acc + 768, 64); }
         for (int j = 0; j < chunks; j++) {
             const uint16_t *v = chunk[j] + 32 * HD + 64 * d;
-            tile_rows(low); _tile_loadd(4, w + j * 1024, 64); _tile_loadd(6, v, V2 * 2); _tile_dpbf16ps(0, 4, 6); _tile_loadd(7, v + 32, V2 * 2); _tile_dpbf16ps(1, 4, 7);
-            if (TWO) { tile_rows(high); _tile_loadd(5, w + j * 1024 + 512, 64); _tile_dpbf16ps(2, 5, 6); _tile_dpbf16ps(3, 5, 7); }
+            tile_rows(low); _tile_loadd(4, w + j * 1024, 64); _tile_loadd(6, v, V2 * 2); _tile_dpbf16ps(0, 4, 6); _tile_loadd(7, v + 32, V2 * 2); _tile_dpbf16ps(1, 4, 7); TILE_FREE(4);
+            if (TWO) { tile_rows(high); _tile_loadd(5, w + j * 1024 + 512, 64); _tile_dpbf16ps(2, 5, 6); _tile_dpbf16ps(3, 5, 7); TILE_FREE(5); }
+            TILE_FREE(6); TILE_FREE(7);
             ask();
         }
         _tile_stored(0, acc, 64); _tile_stored(1, acc + 256, 64); if (TWO) { _tile_stored(2, acc + 512, 64); _tile_stored(3, acc + 768, 64); }
@@ -275,14 +281,21 @@ template <class Q> static Flow long_begin(const KV &c, int first, int whole, int
     soon(S.acc, (size_t)batches * 16 * 256 * 4); memset(S.acc, 0, (size_t)batches * 16 * 256 * 4);
     return {&S, &c, lo, hi, M, nq, first, whole, *std::max_element(lo, lo + M), *std::min_element(hi, hi + M), whole > first ? ((whole - first) / 32 + LONG_BLOCK - 1) / LONG_BLOCK : 0, 0, 0, 32 * batches};
 }
+#include "window_apple.h"
 // W: memory of this thread. between(m, pace) after every block may take queries away from m. fresh: the keys and values are not in the cache yet.
 template <class H> static void long_run(const Long &W, Flow &m, H &&between, bool fresh = true) {
     const KV &c = *m.c; const int total = (m.whole - m.first) / 32; int at = (m.first / 32 + m.block * LONG_BLOCK) % c.chunks, asked = fresh ? 0 : 1 << 30; long done = 0; const uint64_t t0 = __rdtsc();
     const auto place = [&](int i) { return c.k + (size_t)(at + i < c.chunks ? at + i : at + i - c.chunks) * c.stride; };       // chunk i of this block or the next one; its values lie behind its keys
+#if APPLE_UNIT
+    OnUnit *const unit = window_on_unit(); if (unit) columns_of(m, *unit);
+#endif
     for (; m.block < m.blocks;) {
         const int p0 = m.first + m.block * LONG_BLOCK * 32, left = total - m.block * LONG_BLOCK, chunks = std::min((int)LONG_BLOCK, left), soon = std::min(2 * LONG_BLOCK, left) * 2 * HD, batches = (m.to - m.from) / 32;
         const uint16_t *chunk[2 * LONG_BLOCK]; for (int i = 0; i < std::min(2 * LONG_BLOCK, left); i++) chunk[i] = place(i);
         const int each = (soon - asked) / (64 * batches) + 1; const auto ask = [&] { for (int i = 0; i < each && asked < soon; i++, asked++) _mm_prefetch((const char *)chunk[asked / (2 * HD)] + asked % (2 * HD) * 64, _MM_HINT_T1); };
+#if APPLE_UNIT
+        if (unit) block_on_unit(m, chunk, p0, chunks, std::min(2 * LONG_BLOCK, left), *unit); else
+#endif
         for (int i = m.from; i < m.to; i += 32) if (m.nq - i > 16) long_batch<true>(m, chunk, p0, chunks, W.w, i / 32, ask); else long_batch<false>(m, chunk, p0, chunks, W.w, i / 32, ask);
         at = (at + chunks) % c.chunks; asked -= chunks * 2 * HD; m.block++; done += batches; between(m, (float)(__rdtsc() - t0) / done);
     }
@@ -297,11 +310,17 @@ static void long_tree(const Flow &m, int whole, int base, int n, int nq, const u
     int node[MAX_POS][MAX_POS], depth[MAX_POS];                                    // ancestors of node k in order
     uint64_t any[2] = {}; for (int k = 0; k < M; k++) { int e = 0; for (int u = 0; u < 2; u++) { any[u] |= see[k][u]; for (uint64_t x = see[k][u]; x; x &= x - 1) node[k][e++] = 64 * u + __builtin_ctzll(x); } depth[k] = e; }
     for (int u = 0; u < 2; u++) for (uint64_t x = any[u]; x; x &= x - 1) { const int j = 64 * u + __builtin_ctzll(x); const uint16_t *p = v_at(c, base + j); for (int i = 0; i < 8; i++) { const __m512i y = _mm512_loadu_si512(p + 32 * i); _mm512_store_si512(v[j] + 16 * i, (base + j) % 2 ? _mm512_and_si512(y, high) : _mm512_slli_epi32(y, 16)); } }
+#if APPLE_UNIT
+    OnUnit *const unit = window_on_unit(); if (unit) columns_of(m, *unit);
+#endif
     for (int b = 0; b < nq; b += 32) {
         const int rows = std::min(32, nq - b); float *const s = T_.s[0];
         for (int half = 0; half < rows; half += 16) for (int p = whole; p < n32; p += 32) {
+#if APPLE_UNIT
+            if (unit) { scores_on_unit(k_at(c, p), (b + half) / 16, *unit, s + half * LONG_TAIL + p - whole); continue; }
+#endif
             const uint16_t *k = k_at(c, p); _tile_zero(0); _tile_zero(1); tile_rows(std::min(rows - half, 16));
-            for (int d = 0; d < 4; d++) { _tile_loadd(4, S.qb + (size_t)(b + half) * HD + 32 * d, HD * 2); _tile_loadd(6, k + 512 * d, 64); _tile_loadd(7, k + K16 + 512 * d, 64); _tile_dpbf16ps(0, 4, 6); _tile_dpbf16ps(1, 4, 7); }
+            for (int d = 0; d < 4; d++) { _tile_loadd(4, S.qb + (size_t)(b + half) * HD + 32 * d, HD * 2); _tile_loadd(6, k + 512 * d, 64); _tile_dpbf16ps(0, 4, 6); TILE_FREE(6); _tile_loadd(7, k + K16 + 512 * d, 64); _tile_dpbf16ps(1, 4, 7); TILE_FREE(4); TILE_FREE(7); }
             float *x = s + half * LONG_TAIL + p - whole; _tile_stored(0, x, LONG_TAIL * 4); _tile_stored(1, x + 16, LONG_TAIL * 4);
         }
         FAR_BAR;
@@ -315,10 +334,13 @@ static void long_tree(const Flow &m, int whole, int base, int n, int nq, const u
         if (shared) {
             const uint16_t *y = v_at(c, whole);
             for (int half = 0; half < rows; half += 16) {
+#if APPLE_UNIT
+                if (unit) { values_on_unit(y, T_.w + half, std::min(rows - half, 16), shared, *unit, both[0] + half, both[1] + half); continue; }
+#endif
                 tile_rows(std::min(rows - half, 16)); _tile_loadd(4, w2[0][half], 64); _tile_loadd(5, w2[1][half], 64);
                 for (int d = 0; d < 4; d++) {
                     _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3);
-                    _tile_loadd(6, y + 64 * d, V2 * 2); _tile_dpbf16ps(0, 4, 6); _tile_dpbf16ps(2, 5, 6); _tile_loadd(7, y + 64 * d + 32, V2 * 2); _tile_dpbf16ps(1, 4, 7); _tile_dpbf16ps(3, 5, 7);
+                    _tile_loadd(6, y + 64 * d, V2 * 2); _tile_dpbf16ps(0, 4, 6); _tile_dpbf16ps(2, 5, 6); TILE_FREE(6); _tile_loadd(7, y + 64 * d + 32, V2 * 2); _tile_dpbf16ps(1, 4, 7); _tile_dpbf16ps(3, 5, 7); TILE_FREE(7);
                     for (int o = 0; o < 2; o++) { float *x = both[o][half] + 32 * d; if (o) { _tile_stored(2, x, HD * 4); _tile_stored(3, x + 16, HD * 4); } else { _tile_stored(0, x, HD * 4); _tile_stored(1, x + 16, HD * 4); } }
                 }
             }
@@ -382,11 +404,11 @@ struct Matrix { Weights w; int n_out = 0, n_in = 0, disk = -1, from = 0; long st
 // weights unbroken, and when it runs out it takes one from the back of the fullest part. So no core waits long for a slower one.
 struct Piece { const Matrix *a; int first, strips, at, ldy, shared; };            // some strips of a matrix; output i of position m goes to y[at + m * ldy + i]
 struct Step {
-    std::vector<Piece> part[T]; bool disk = false; int shared = 0;
+    std::vector<Piece> part[T]; int disk = 0, shared = 0;                          // disk: how many of its matrices a pass reads again
     // Pieces of `cut` strips. At the end of every part the last `fine` of them are cut again, into sets of eight strips, so that the threads finish
     // together; `shared` numbers the pieces that were cut, for steps that need them whole (swiglu).
     void add(const Matrix &a, int cut, int fine, int ldy, int at = 0) {
-        const long all = a.strips(), n = (all + cut - 1) / cut; if (a.disk >= 0) { if (disk) die("two matrices of a step on disk"); disk = true; }
+        const long all = a.strips(), n = (all + cut - 1) / cut; disk += a.disk >= 0;
         for (int t = 0; t < T; t++) for (long i = n * t / T, end = n * (t + 1) / T; i < end; i++) {
             const bool small = end - i <= fine && cut > SET; const long first = i * cut, stop = std::min(all, first + cut), size = small ? (long)SET : (long)cut;
             for (long s = first; s < stop; s += size) part[t].push_back({&a, (int)s, (int)std::min(size, stop - s), at, ldy, small ? shared : -1});
@@ -407,43 +429,19 @@ struct Queue {
         }
     }
 };
-// Matrices that memory has no room for. Every pass uses them in the same order, so a reader goes around their list for ever and fills a few slots in
-// turn: while a pass works on one matrix, the next ones arrive. The disk has to deliver all of them once per pass.
-// It asks for small pieces and has many of them under way: a virtual disk gives a quarter more than for one large read after the other.
-struct Stream {
-    enum { SLOTS = 4, PIECE = 512 << 10, DEPTH = 16 }; struct Item { int fd; size_t at, n; uint8_t *to; size_t turned; };        // file, offset, bytes, slot; all in whole pages. turned: bytes for turn_over() in codes.h
-    std::vector<Item> items; alignas(64) std::atomic<uint32_t> ready{0}; alignas(64) std::atomic<uint32_t> used{0};      // since the start
-    // What is left of a request after p bytes. A file may end inside its last page.
-    static void read(const iocb &c, size_t p = 0) { while (p + 4095 < c.aio_nbytes) { const ssize_t r = pread(c.aio_fildes, (char *)c.aio_buf + p, c.aio_nbytes - p, c.aio_offset + p); if (r <= 0) die("cannot read the weights"); p += r; } }
-    void work() {
-        system_::Requests disk(DEPTH); iocb asked[DEPTH]; int idle[DEPTH], n_idle = DEPTH; for (int i = 0; i < DEPTH; i++) idle[i] = i;
-        uint32_t next = 0, whole = 0; size_t p = 0; int missing[SLOTS] = {};       // the first item with pieces that have not been asked for, from piece p on; items before `whole` are there; missing: pieces under way
-        const auto publish = [&] { while (whole != next && !missing[whole % SLOTS]) { const Item &i = items[whole % items.size()]; turn_over(i.to, i.turned); ready.store(++whole, std::memory_order_release); } };
-        for (;;) {
-            const uint32_t u = used.load(std::memory_order_acquire);
-            while (n_idle && next - u < SLOTS) {
-                const Item &i = items[next % items.size()]; iocb &c = asked[idle[--n_idle]]; const int slot = next % SLOTS; memset(&c, 0, sizeof c);
-                c.aio_data = slot; c.aio_lio_opcode = IOCB_CMD_PREAD; c.aio_fildes = i.fd; c.aio_buf = (uintptr_t)(i.to + p); c.aio_nbytes = std::min((size_t)PIECE, i.n - p); c.aio_offset = i.at + p;
-                if ((p += c.aio_nbytes) == i.n) next++, p = 0;
-                if (disk.ask(&c)) missing[slot]++; else read(c), idle[n_idle++] = &c - asked, publish();
-            }
-            if (n_idle == DEPTH) { system_::sleep_while(used, u); continue; }
-            io_event e[DEPTH]; const int n = disk.answers(e, DEPTH);
-            for (int i = 0; i < n; i++) { const iocb &c = *(const iocb *)e[i].obj; if (e[i].res != (long long)c.aio_nbytes) read(c, e[i].res > 0 ? e[i].res : 0); missing[c.aio_data]--; idle[n_idle++] = &c - asked; }
-            publish();
-        }
-    }
-    void start() { std::thread([this] { work(); }).detach(); }
-    void wait() { while (ready.load(std::memory_order_acquire) == used.load(std::memory_order_relaxed)) _mm_pause(); }       // until the next matrix is there
-    void done() { used.fetch_add(1, std::memory_order_release); system_::wake(used, 1); }
-};
 // A matrix in the files, and what the plan makes of it: it stays as it is, or it is unpacked from TABLED to PACKED, or every pass reads it again.
 struct Stored {
-    std::string name, file; int code, n_out, n_in; size_t at, bytes, gap, side, records; bool may_stream, streamed = false, unpacked = false; size_t to = 0;       // records: bytes of the table and records of PACKED
+    std::string name, file; int code, n_out, n_in; size_t at, bytes, gap, side, records; bool may_stream, streamed = false, unpacked = false; uint8_t *home = 0;       // records: bytes of the table and records of PACKED. home: its place in memory
     long blocks() const { return (long)(n_out / 32) * (n_in / 256); }
     size_t turned() const { return TURN && code == PACKED ? gap * streams(PACKED) : 0; }
-    bool joined() const { return ONE_STREAM && code != TABLED && !streamed; }
+    bool coming = false;                                                           // a thread brings it home, while the passes still read it from the disk (give.h)
+    bool joined() const { return ONE_STREAM && code != TABLED && (!streamed || coming); }
     size_t unpacked_bytes() const { return stream_gap(PACKED, blocks()) * streams(PACKED) + records; }
+    size_t held() const { return unpacked ? unpacked_bytes() : bytes; }            // bytes that it takes in memory
+    std::vector<uint32_t> starts;                                                  // where the records of each set begin in the file, for Weights::at, if the matrix comes from the disk again and again
+    bool fades = false;                                                            // its place is memory that the system may take back between two passes (fading.h)
+    std::vector<uint32_t> table;                                                   // and then Weights::at is here, where a thread that comes late finds it whatever happens to the place
+    std::vector<uint16_t> lengths;                                                 // of the records, for the matrix unit (apple.h)
 };
 // gu2 and d2, if a layer has them: the hidden units after those of gu, and the inputs after those of d. So units that matter more can have finer weights.
 struct Layer { Matrix q, g, k, v, o, gu, gu2, d, d2; Step in, gate, out, up, down; bool own_gate = false; const float *n1, *n2, *n3, *n4; bool local; KV kv[2]; far_::Cache far[2]; far_::Grid start[2]; };      // far: a global layer in a long context, in place of kv; start: its grids for a new context
@@ -465,7 +463,9 @@ static void file_io(const std::string &path, void *p, size_t at, size_t n, bool 
     }
     close(fd);
 }
-struct FreePass;
+#include "calm.h"
+struct FreePass; struct FreeDraft; struct Thrift; struct Fading;
+#include "sample_pass.h"
 struct Engine {                                                                    // heads_step: the 16 pairs of query heads, work for the queue like the pieces of a matrix
     Pool pool; std::map<std::string, Matrix> mat; std::map<std::string, const float *> vec; int layers = 0, cap = 0, window = 2048;
     std::vector<Layer> L; DraftLayer dl[DL]; Matrix head, fc, hp1, hp2; Step head_step, fc_step, heads_step; Queue queue; Stream stream; const float *norm, *hnorm, *dnorm; const uint8_t *embed, *embed8 = 0; const int8_t *book[2]; const float *bscale[2];
@@ -484,7 +484,13 @@ struct Engine {                                                                 
     // several contexts in one pass (gx_many): the cache is cut into `contexts` parts of `part_slots` positions, and nodes first_of[s] .. first_of[s + 1] - 1 follow base_of[s] positions of part s
     int contexts = 0, part_slots = 0, first_of[MAX_POS + 1], base_of[MAX_POS], owner[MAX_POS];
     KV part_of(const KV &c, int s) const { const int i = part_slots / 32; const size_t at = (size_t)s * i * c.stride; return {c.k + at, c.v + at, c.stride, i}; }
+    Sampling *sampling = 0;                                                         // attention over a long context by a sample of its old slots, if that is wanted (sample_pass.h)
     FreePass *stages = 0;                                                          // passes of the target whose threads do not wait for each other, if they are wanted
+    Calm *calm = 0;                                                                // only while another program disturbs them (calm.h)
+    bool in_stages() const { return stages && (!calm || calm->away); }
+    Fading *fading = 0;                                                            // weights that the system may take back between two passes (fading.h)
+    FreeDraft *free_draft = 0; int free_parts = 3;                                 // the drafter in stages too (free_draft.h). free_parts: 1 the drafts, 2 the features of a pass
+    Thrift *thrift = 0;                                                            // gives up memory when other programs need it, if that is wanted (give.h)
     int M = 0, want = 0; const int *tok = 0; int pos[MAX_POS]; uint64_t see[MAX_POS][2]; bool chain = true; int lo[MAX_POS]; const uint8_t *need = 0; int need_row[MAX_POS], n_need = 0;
     float *X, *Y, *Z, *H; Long lng[ALL]; float *lq[ALL], *lo_[ALL]; float *wide[T] = {}, *scratch[ALL]; Acts A, O, W, N; alignas(64) float part[T][MAX_POS][16]; alignas(64) float turn[MAX_POS][2][HD / 2]; Best (*best)[MAX_POS]; double clock[16] = {}, mark = 0;
     const int *next = 0; double mass[ALL][MAX_POS]; int by = T;                      // by: threads that have found the best words of the last pass
@@ -498,15 +504,15 @@ struct Engine {                                                                 
     Acts acts(int groups, int rows = MAX_POS) { Acts a; a.groups = groups; a.fine = &fine; a.q = block<int8_t>(Acts::codes(rows, groups)); a.f = block<float>(Acts::floats(rows, groups)); return a; }
     static int g0(int t, int n) { return n * t / T; }                             // first group of thread t out of n
     void tick(int t, int k) { if (!t) { const double x = now(); clock[k] += x - mark; mark = x; } }
-    void finish() { if (queue.s && queue.s->disk) stream.done(); queue.s = 0; help.open(); flows.open(); }      // the step before this barrier
+    void finish() { if (queue.s && queue.s->disk) stream.done(queue.s->disk); queue.s = 0; help.open(); flows.open(); if (sampling) sampling->help.open(); }      // the step before this barrier
 #ifdef TIMED
     template <class F> void timed(int line, int t, F &&f) { const uint64_t a = __rdtsc(); spent[t][line][0] += a - released; f(); released = __rdtsc(); spent[t][line][1] += released - a; if (!t) passed[line]++; }
     void bar_(int line, int t) { timed(line, t, [&] { pool.barrier([&] { finish(); }); }); }
-    void bar_(int line, int t, const Step &next) { timed(line, t, [&] { pool.barrier([&] { finish(); if (next.disk) { const double x = now(); stream.wait(); clock[13] += now() - x; } queue.fill(next); }); }); }
+    void bar_(int line, int t, const Step &next) { timed(line, t, [&] { pool.barrier([&] { finish(); if (next.disk) { const double x = now(); stream.wait(next.disk); clock[13] += now() - x; } queue.fill(next); }); }); }
 #else
     void bar(int) { pool.barrier([&] { finish(); }); }
     void bar(int, const Step &next) {                                              // after it the pieces of `next` can be taken
-        pool.barrier([&] { finish(); if (next.disk) { const double x = now(); stream.wait(); clock[13] += now() - x; } queue.fill(next); });
+        pool.barrier([&] { finish(); if (next.disk) { const double x = now(); stream.wait(next.disk); clock[13] += now() - x; } queue.fill(next); });
     }
 #endif
 
@@ -578,7 +584,17 @@ struct Engine {                                                                 
     // multiple of FAR, where plain decoding would begin to count FAR slots more as old (see generate).
     enum { FAR = far_::FAR, AT_ONCE = far_::MAX_Q / 16 }; far_::Work *work[T] = {}; far_::Help<T> help; far_::Help<T, Flow> flows;
     template <class F> void caches(const F &f) { for (Layer &a : L) if (!a.local) for (far_::Cache &x : a.far) f(x); }
-    void empty() { border = 0; settle(0); for (Layer &a : L) for (int h = 0; h < 2; h++) a.far[h].grid = a.start[h]; }
+    void empty() {
+        border = 0; settle(0);
+        for (Layer &a : L) for (int h = 0; h < 2; h++) { far_::Cache &x = a.far[h]; x.grid = a.start[h], x.halves.slots = 0, x.halves.tops.clear(); if (!a.local) far_::steps_for(x, 0, x.halves.steps); }
+    }
+    // The older slots of the global layers in halves (halves.h), which the attention by a sample needs, or in bytes, as everything else wants them.
+    void layout(bool halves) {
+        std::vector<far_::Cache *> other; caches([&](far_::Cache &x) { if (x.halves.on != halves) other.push_back(&x); });
+        if (other.empty()) return;
+        std::atomic<size_t> next{0};
+        parallel([&] { for (size_t i; (i = next++) < other.size();) if (halves) far_::to_halves(*other[i], border); else far_::to_bytes(*other[i]); });
+    }
     // The grids and the older slots stay what they are now: no way back, bit for bit, to positions before n.
     void settle(int n) { coarse = n; caches([](far_::Cache &x) { x.before.clear(); }); }
     // Does the context that was saved to the file `path` have these grids? Then the numbers of its older slots are these too.
@@ -647,6 +663,43 @@ struct Engine {                                                                 
         if (!t) long_calls++;
     }
 
+    // The same by a sample of the old slots (sample_pass.h).
+    template <class F> void sampled_heads(int t, const Layer &a, const F &gated) {
+        enum { LY = 8704, SLOTS = far_::SLOTS, STEP = far_::BLOCK };
+        const int kv = t / SIDES, side = t % SIDES, units = border / SLOTS, first = std::min(units, long_from / FAR * STEP), head = 2 * (int)(&a - &L[0]) + kv;
+        const far_::Cache &c = a.far[kv];
+        far_::Asked &A = *sampling->asked[kv];
+        far_::Work &W = *work[t];
+        float *const Q = lq[t], *const P = lo_[t], *const R = Z + (size_t)t * MAX_POS * HEADS * HD;                 // R: [pair of heads][m][2][HD]
+        bar(t);
+        for (int m0 = 0; m0 < M; m0 += AT_ONCE) {
+            const int w = std::min((int)AT_ONCE, M - m0), i0 = HEADS * side * w, i1 = i0 + HEADS * w, all = (16 * w + 31) & ~31;
+            const Sampling::View v = {c, see, n_ctx, m0, w, first, units};
+            for (int i = i0; i < i1; i++) memcpy(Q + (size_t)i * HD, Y + (size_t)(m0 + i % w) * LY + (16 * kv + i / w) * HD, HD * 4), head_norm(Q + (size_t)i * HD, 3.87f, 0);
+            sampling->ask(A, W, v, Q, i0, i1);
+            if (i1 == 16 * w) A.nobody(i1);
+            sampling->taken[t]->clear(0, all);
+            bar(t);                                                               // all queries of the head of keys are ready
+            far_::Look m = Sampling::part(v, A, *sampling->taken[t], head, side, 0, all);
+            do {
+                const uint64_t t0 = __rdtsc();
+                long done = 0;
+                float pace = 1;
+                while (m.block < m.blocks) {                                      // look() comes back early if another thread has nothing left to do
+                    far_::look(m, *sampling->own[t].desk, [&](far_::Look &x) { done += (x.to - x.from) / 32, pace = (float)(__rdtsc() - t0) / done; return sampling->help.wanted(t, x, pace); });
+                    sampling->help.between(t, m, pace);
+                }
+                sampling->help.close(t);
+            } while (sampling->help.take(t, m));
+            bar(t);
+            far_::sampled_means(c.grid, c.halves.steps, A, W, sampling->taken + SIDES * kv, SIDES, P, i0, i1);
+            if (m0 + w < M) bar(t);
+            for (int i = i0; i < i1; i++) { const int h = i / w - HEADS * side; memcpy(R + ((size_t)(h / 2) * MAX_POS + m0 + i % w) * 256 + h % 2 * HD, P + (size_t)i * HD, HD * 4); }
+        }
+        for (int b = 0; b < HEADS / 2; b++) gated(HEADS / 2 * t + b, R + (size_t)b * MAX_POS * 256);
+        if (!t) long_calls++;
+    }
+
     // The attention of a pass over several contexts. A piece of work is one context and one of the two heads of keys, with its 16 heads of queries.
     void heads_of_all(int t, const Layer &a, const float *Y, float *Z) {
         enum { LY = 8704 }; alignas(64) float q[32][HD], o[32][HD], x[256]; int lo[32], to[32], n = 0; uint64_t s[32][2];
@@ -665,7 +718,7 @@ struct Engine {                                                                 
             for (int m = m0; m < m1; m++) for (int pair = 8 * side; pair < 8 * side + 8; pair++) {
                 const float *r = Z + (size_t)(m * QH + 2 * pair) * HD, *g = Y + (size_t)m * LY + 4096 + 256 * pair;
                 for (int k = 0; k < 256; k += 16) _mm512_store_ps(x + k, _mm512_mul_ps(_mm512_loadu_ps(r + k), sigmoid512(_mm512_loadu_ps(g + k))));
-                quantize(x, O, m, pair);
+                quantize(x, O.for_(a.o.w), m, pair);
             }
         }
     }
@@ -680,7 +733,7 @@ struct Engine {                                                                 
             for (int f = 0; f < DL; f++) if (FEATURE_LAYER[f] == l)
                 for (int m = 0; m < M; m++) { const int c = g0(t, DG) * 256, e = g0(t + 1, DG) * 256; memcpy(feat + ((size_t)(n_ctx - feat0 + m) * DL + f) * D + c, X + (size_t)m * D + c, (e - c) * 4); }
             const bool only_kv = l == layers - 1 && !n_need && cut_last;
-            norm_quant(t, X, M, a.n1, 1, 1e-5f, A, 0); bar(t, only_kv ? last_kv : a.in); tick(t, 1);
+            norm_quant(t, X, M, a.n1, 1, 1e-5f, A.for_(a.q.w), 0); bar(t, only_kv ? last_kv : a.in); tick(t, 1);
             // Y: q 0..4095, gate 4096..8191, k 8192.., v 8448..8703
             enum { LY = 8704 };
             products(t, A, M, Y); if (a.own_gate && !only_kv) { bar(t, a.gate); products(t, A, M, Y); }
@@ -694,16 +747,17 @@ struct Engine {                                                                 
             // Local layers and short contexts: the queue hands out pairs of query heads. Global layers of a long context: every thread has its own heads, all
             // their queries in one call.
             const int n32 = (n_ctx + M + 31) & ~31, first = a.local ? std::max(long_from, n_ctx - window + 1) & ~31 : 0; const bool far = n32 - first > span;
+            const Acts out = O.for_(a.o.w);
             const auto gated = [&](int pair, const float *r) {                     // [m][2][HD] times the gate of the two heads, which make up one group of o's input
                 alignas(64) float x[256];
                 for (int m = 0; m < M; m++) {
                     const float *g = Y + (size_t)m * LY + 4096 + 256 * pair;
                     for (int i = 0; i < 256; i += 16) _mm512_store_ps(x + i, _mm512_mul_ps(_mm512_loadu_ps(r + (size_t)m * 256 + i), sigmoid512(_mm512_loadu_ps(g + i))));
-                    quantize(x, O, m, pair);
+                    quantize(x, out, m, pair);
                 }
             };
             if (contexts) heads_of_all(t, a, Y, Z);
-            else if (compact && !a.local) far_heads(t, a, gated);
+            else if (compact && !a.local) { if (a.far[0].halves.on) sampled_heads(t, a, gated); else far_heads(t, a, gated); }
             else if (!exact && (far || (compact && a.local))) {
                 enum { WIDE = std::min(32, LONG_Q / HEADS) }; const int h0 = HEADS * t; float *P = lo_[t], *R = Z + (size_t)t * MAX_POS * HEADS * HD; int from[MAX_POS], to[MAX_POS]; bar(t);       // R: [pair of heads][m][2][HD]
                 for (int m = 0; m < M; m++) from[m] = a.local ? std::max(long_from, pos[m] - window + 1) : long_from, to[m] = n_ctx + m + 1;
@@ -740,8 +794,8 @@ struct Engine {                                                                 
             }
             tick(t, 4); bar(t, a.out); tick(t, 3);
             products(t, O, M, Y); tick(t, 5); bar(t); tick(t, 3);
-            squares_part(t, 1, Y, M); bar(t); add_normed(t, Y, M, a.n2, 1e-8f, 1, 0); bar(t); norm_quant(t, X, M, a.n3, 1, 1e-5f, A, 0); bar(t, a.up); tick(t, 1);
-            swiglu(t, A, M, W); tick(t, 6); bar(t, a.down); tick(t, 3);
+            squares_part(t, 1, Y, M); bar(t); add_normed(t, Y, M, a.n2, 1e-8f, 1, 0); bar(t); norm_quant(t, X, M, a.n3, 1, 1e-5f, A.for_(a.gu.w), 0); bar(t, a.up); tick(t, 1);
+            swiglu(t, A, M, W.for_(a.d.w)); tick(t, 6); bar(t, a.down); tick(t, 3);
             products(t, W, M, Y); tick(t, 7); bar(t); tick(t, 3);
             if (a.d2.w.q) for (int m = 0; m < M; m++) for (int i = g0(t, DG) * 256; i < g0(t + 1, DG) * 256; i += 16) { float *y = Y + (size_t)m * D + i; _mm512_storeu_ps(y, _mm512_add_ps(_mm512_loadu_ps(y), _mm512_loadu_ps(y + (size_t)MAX_POS * D))); }
             squares_part(t, 1, Y, M); bar(t); add_normed(t, Y, M, a.n4, 1e-8f, 1, 0); bar(t); tick(t, 1);
@@ -750,7 +804,7 @@ struct Engine {                                                                 
             // rows that need logits, packed
             const float *src = X;
             if (n_need < M) { for (int i = 0; i < n_need; i++) if (i % T == t) memcpy(Y + (size_t)i * D, X + (size_t)need_row[i] * D, D * 4); bar(t); squares_part(t, 0, Y, n_need); bar(t); src = Y; }
-            norm_quant(t, src, n_need, norm, 0, 1e-5f, A, 0); bar(t, head_step);
+            norm_quant(t, src, n_need, norm, 0, 1e-5f, A.for_(head.w), 0); bar(t, head_step);
             vocabulary(t, A, n_need, TOP, next); tick(t, 8);
         }
         bar(t); tick(t, 3);
@@ -784,10 +838,10 @@ struct Engine {                                                                 
     void inject(int t) { START                                                      // features of positions n_draft .. n_draft + M - 1 become keys and values
         if (!t) mark = now();
         for (int m = t; m < M; m += T) set_turn(m, n_draft + m);
-        const float *f = feat + (size_t)(n_draft - feat0) * DL * D;
-        for (int g = g0(t, DL * DG); g < g0(t + 1, DL * DG); g++) for (int m = 0; m < M; m++) quantize(f + (size_t)m * DL * D + 256 * g, N, m, g);
-        bar(t, fc_step); products(t, N, M, Y); bar(t); squares_part(t, 0, Y, M); bar(t); norm_quant(t, Y, M, hnorm, 0, 1e-5f, A, 0);
-        for (int l = 0; l < DL; l++) { bar(t, dl[l].kv_only); products(t, A, M, Z); bar(t); put_kv(t, dl[l], Z, M, n_draft); }
+        const float *f = feat + (size_t)(n_draft - feat0) * DL * D; const Acts all = N.for_(fc.w), states = A.for_(dl[0].k.w);
+        for (int g = g0(t, DL * DG); g < g0(t + 1, DL * DG); g++) for (int m = 0; m < M; m++) quantize(f + (size_t)m * DL * D + 256 * g, all, m, g);
+        bar(t, fc_step); products(t, all, M, Y); bar(t); squares_part(t, 0, Y, M); bar(t); norm_quant(t, Y, M, hnorm, 0, 1e-5f, states, 0);
+        for (int l = 0; l < DL; l++) { bar(t, dl[l].kv_only); products(t, states, M, Z); bar(t); put_kv(t, dl[l], Z, M, n_draft); }
         bar(t);
         tick(t, 9);
     }
@@ -823,8 +877,8 @@ struct Engine {                                                                 
         bar(t);
         for (int l = 0; l < DL; l++) {
             DraftLayer &a = dl[l];
-            normed(t, E, a.n1, P); quant_all(t, P, ahead, A); bar(t, a.taps[0]);
-            products(t, A, ahead, dyn); bar(t); conv(t, P, R, a.ba, dyn, 0); quant_all(t, R, ahead, A); bar(t, a.in);
+            normed(t, E, a.n1, P); quant_all(t, P, ahead, A.for_(a.ca1.w)); bar(t, a.taps[0]);
+            products(t, A, ahead, dyn); bar(t); conv(t, P, R, a.ba, dyn, 0); quant_all(t, R, ahead, A.for_(a.q.w)); bar(t, a.in);
             products(t, A, ahead, S); bar(t);
             put_kv(t, a, S, ahead, n); bar(t, heads_step);
             for (int last = -1; const Piece *p = queue.take(t); last = p->first / 2) {                     // two query heads of the same KV head
@@ -832,19 +886,22 @@ struct Engine {                                                                 
                 Flow f = long_begin(a.kv[pair / 2], from[0] & ~31, (n + ahead + 31) & ~31, 2 * ahead, ahead, from, to, lng[t], [&](int i, float *x) {
                     const int m = i % ahead; memcpy(x, S + BLOCK * 2048 + (size_t)m * 4096 + (2 * pair + i / ahead) * HD, HD * 4); head_norm(x, 1, a.qn); rope(x, m); });
                 long_run(lng[t], f, [](Flow &, float) {}, pair / 2 != last); long_sums(lng[t], 2 * ahead, o); long_means(lng[t], 2 * ahead, o);
-                for (int m = 0; m < ahead; m++) { alignas(64) float x[2 * HD]; memcpy(x, o + m * HD, HD * 4); memcpy(x + HD, o + (ahead + m) * HD, HD * 4); quantize(x, O, m, pair); }
+                for (int m = 0; m < ahead; m++) { alignas(64) float x[2 * HD]; memcpy(x, o + m * HD, HD * 4); memcpy(x + HD, o + (ahead + m) * HD, HD * 4); quantize(x, O.for_(a.o.w), m, pair); }
             }
             bar(t, a.out); products(t, O, ahead, R); bar(t); conv(t, R, P, a.ba, dyn, 1); add_plain(t, E, P);
-            normed(t, E, a.n2, P); quant_all(t, P, ahead, A); bar(t, a.taps[1]);
-            products(t, A, ahead, dyn); bar(t); conv(t, P, R, a.bm, dyn, 0); quant_all(t, R, ahead, A); bar(t, a.up);
-            swiglu(t, A, ahead, W); bar(t, a.down); products(t, W, ahead, R); bar(t); conv(t, R, P, a.bm, dyn, 1); add_plain(t, E, P);
+            normed(t, E, a.n2, P); quant_all(t, P, ahead, A.for_(a.cm1.w)); bar(t, a.taps[1]);
+            products(t, A, ahead, dyn); bar(t); conv(t, P, R, a.bm, dyn, 0); quant_all(t, R, ahead, A.for_(a.gu.w)); bar(t, a.up);
+            swiglu(t, A, ahead, W.for_(a.d.w)); bar(t, a.down); products(t, W, ahead, R); bar(t); conv(t, R, P, a.bm, dyn, 1); add_plain(t, E, P);
         }
         normed(t, E, dnorm, R); bar(t);
         tick(t, 10); find_words(t, R + D); tick(t, 12);
     }
     void find_words(int t, const float *R) {                                       // the best words of every level, from the drafter's normed states
-        quant_all(t, R, ahead - 1, A); if (slim.n && look[0]) first_look(t, R); else bar(t, head_step);
-        two(t, hp1, hp2, A, ahead - 1, HP, HP + BLOCK * RANK, RANK); vocabulary(t, A, ahead - 1, TOP); bar(t); tick(t, 11);
+        const bool alike = trellis(head.w.code) == trellis(hp1.w.code);           // the output matrix and the table of pairs take the states in the same form: mixed, or as they are
+        const Acts pairs = A.for_(hp1.w), words = alike ? pairs : W.part(0, DG).for_(head.w);
+        quant_all(t, R, ahead - 1, pairs); if (!alike) quant_all(t, R, ahead - 1, words);
+        if (slim.n && look[0]) first_look(t, R); else bar(t, head_step);
+        two(t, hp1, hp2, pairs, ahead - 1, HP, HP + BLOCK * RANK, RANK); vocabulary(t, words, ahead - 1, TOP); bar(t); tick(t, 11);
         for (int i = t; i < ahead - 1; i += T) {
             Level &a = level[i]; merge(i, TOP, a.id, a.own);
             for (int k = 0; k < TOP; k++) _mm_prefetch((const char *)book[1] + (size_t)a.id[k] * RANK, _MM_HINT_T0);
@@ -883,7 +940,7 @@ struct Engine {                                                                 
         for (int r = 0; r < RANK; r += 16) _mm512_store_ps(p + r, _mm512_mul_ps(_mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_loadu_si128((const __m128i *)(book[0] + (size_t)before * RANK + r)))), scale), _mm512_loadu_ps(HP + (size_t)l * RANK + r)));
         for (int k = 0; k < TOP; k++) {
             __m512 x = _mm512_setzero_ps(); for (int r = 0; r < RANK; r += 16) x = _mm512_fmadd_ps(_mm512_load_ps(p + r), _mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_load_si128((const __m128i *)(a.row[k] + r)))), x);
-            s[k] = a.own[k] + a.scale[k] * _mm512_reduce_add_ps(x); o[k] = k;
+            s[k] = std::fma(a.scale[k], _mm512_reduce_add_ps(x), a.own[k]); o[k] = k;
         }
         for (int k = 0; k < TOP; k += 16) top = _mm512_max_ps(top, _mm512_load_ps(s + k)); const float most = _mm512_reduce_max_ps(top);
         for (int k = 0; k < TOP; k += 16) { const __m512 x = _mm512_mul_ps(_mm512_sub_ps(_mm512_load_ps(s + k), _mm512_set1_ps(most)), cold); sum = _mm512_add_ps(sum, exp512_small(x)); _mm512_store_ps(s + k, x); }
@@ -897,7 +954,8 @@ struct Engine {                                                                 
     const float *v(const std::string &n) { auto i = vec.find(n); if (i == vec.end()) die("no vector", n.c_str()); return i->second; }
     static int direct(const std::string &path) { const int fd = system_::open_direct(path.c_str()); if (fd < 0) die("cannot open", path.c_str()); return fd; }      // so that the page cache does not hold a second copy
     static size_t pages(size_t n) { return (n + 4095) & ~(size_t)4095; }
-    template <class F> static void parallel(F &&f) { std::vector<std::thread> th; for (int t = 0; t < T; t++) th.emplace_back(f); for (auto &x : th) x.join(); }
+    static int &helpers() { static thread_local int n = T; return n; }              // threads that parallel() starts for the thread that asks: fewer beside a pass
+    template <class F> static void parallel(F &&f) { std::vector<std::thread> th; for (int t = helpers(); t > 0; t--) th.emplace_back(f); for (auto &x : th) x.join(); }
     static void read(int fd, uint8_t *to, size_t at, size_t n, size_t turned = 0) {    // `to` has room for whole pages. turned: bytes at the start for turn_over() in codes.h
         const size_t step = 8u << 20; std::atomic<size_t> next{0};
         parallel([&] { for (size_t a; (a = next.fetch_add(step)) < n;) for (size_t i = a, e = std::min(n, a + step); i < e;) { const ssize_t r = pread(fd, to + i, pages(e - i), at + i); if (r <= 0) die("cannot read the weights"); i += r; if (i >= e && a < turned) turn_over(to + a, std::min(e, turned) - a); } });
@@ -925,105 +983,229 @@ struct Engine {                                                                 
         for (const Stored &x : all) if (x.may_stream && bytes < 4e8) { const int fd = direct(dir + "/" + x.file); for (size_t i = 0; i < x.bytes;) { const ssize_t r = pread(fd, buffer, std::min((size_t)8 << 20, pages(x.bytes) - i), x.at + i); if (r <= 0) die("cannot read the weights"); i += r; } bytes += x.bytes; files++; close(fd); }
         free(buffer); return files ? bytes / (now() - start) : 0;
     }
-    // Weights to memory. Those to be unpacked come first, the largest of them first: the buffer for their coded form is gone before memory is full.
-    void load(const std::string &dir, std::vector<Stored> &all) {
-        std::map<std::string, int> fd; size_t total = 0, most = 0, blocks = 0, fast = 0; std::vector<Stored *> order; for (Stored &x : all) if (!fd.count(x.file)) fd[x.file] = direct(dir + "/" + x.file);
-        for (Stored &x : all) { blocks += x.blocks(); if (x.unpacked || x.code == PACKED) fast += x.blocks(); if (x.streamed) { most = std::max(most, pages(x.bytes)); continue; } x.to = total; total += pages(x.unpacked ? x.unpacked_bytes() : x.bytes); order.push_back(&x); }
-        std::stable_sort(order.begin(), order.end(), [](const Stored *a, const Stored *b) { return a->unpacked != b->unpacked ? a->unpacked : a->unpacked && a->bytes > b->bytes; });
-        uint8_t *const base = (uint8_t *)huge(total); uint8_t *const buffer = order[0]->unpacked ? (uint8_t *)huge(pages(order[0]->bytes)) : 0; bool full = buffer;
-        for (const Stored *p : order) {
-            const Stored &x = *p; Matrix a; a.n_out = x.n_out; a.n_in = x.n_in; Weights &w = a.w; w.code = x.code; w.groups = x.n_in / 256; w.q = base + x.to; w.lie(x.gap, x.joined()); w.side = w.q + x.side; w.at = (const uint32_t *)w.side;
-            if (full && !x.unpacked) madvise(buffer, pages(order[0]->bytes), MADV_DONTNEED), full = false;
-            if (x.joined()) read_joined(fd[x.file], x, base + x.to);
-            else if (!x.unpacked) read(fd[x.file], base + x.to, x.at, x.bytes, x.turned());
-            else {
-                Weights from = w; from.q = buffer; from.side = buffer + x.side; from.at = (const uint32_t *)from.side; read(fd[x.file], buffer, x.at, x.bytes);
-                const size_t gap = stream_gap(PACKED, x.blocks()); w.code = PACKED; w.lie(gap, ONE_STREAM); w.side = w.q + gap * streams(PACKED); uint32_t *const at = (uint32_t *)w.side; w.at = at;
-                const long sets = (a.strips() + SET - 1) / SET, deep = SET / 2 * w.groups; const uint8_t *r = from.side + from.at[0]; uint32_t l = 4 * sets;
-                for (long i = 0; i < x.blocks(); i++) { if (i % deep == 0) at[i / deep] = l; l += side_bytes(TABLED, r); r = skip(TABLED, r); }
-                if (l + TAIL != x.records) die("bad records in", x.name.c_str());
-                std::atomic<long> next{0}; parallel([&] { for (long s; (s = next++) < sets;) ::unpack(SYMBOLS, from, w, s, std::min(deep, x.blocks() - s * deep)); });
-            }
-            mat[x.name] = a;
+    std::vector<Stored> stored; std::string folder; std::map<std::string, int> files; uint8_t *slots = 0; size_t slot = 0;      // the matrices in the order of the index, which is that of a pass; open files; the reader's slots and their size
+    int file(const std::string &name) { auto i = files.find(name); return i != files.end() ? i->second : files[name] = direct(folder + "/" + name); }
+    // How a matrix lies at home.
+    static Weights lying(const Stored &x) {
+        Weights w; w.groups = x.n_in / 256; w.q = x.home; const size_t gap = stream_gap(PACKED, x.blocks());
+        if (x.unpacked) w.code = PACKED, w.lie(gap, ONE_STREAM), w.side = w.q + gap * streams(PACKED); else w.code = x.code, w.lie(x.gap, x.joined()), w.side = w.q + x.side;
+        w.at = (const uint32_t *)w.side; return w;
+    }
+    // Its numbers from the disk to that place. buffer: room for the coded form of one that is to be unpacked.
+    void fill(const Stored &x, uint8_t *buffer = 0) {
+        if (x.joined()) read_joined(file(x.file), x, x.home);
+        else if (!x.unpacked) read(file(x.file), x.home, x.at, x.bytes, x.turned());
+        else {
+            const bool own = !buffer; if (own) buffer = (uint8_t *)huge(pages(x.bytes));
+            Weights from, w = lying(x); from.code = x.code; from.groups = w.groups; from.q = buffer; from.lie(x.gap, x.joined()); from.side = buffer + x.side; from.at = (const uint32_t *)from.side; read(file(x.file), buffer, x.at, x.bytes);
+            uint32_t *const at = (uint32_t *)w.side;
+            const long sets = (x.n_out / 16 + SET - 1) / SET, deep = SET / 2 * w.groups; const uint8_t *r = from.side + from.at[0]; uint32_t l = 4 * sets;
+            for (long i = 0; i < x.blocks(); i++) { if (i % deep == 0) at[i / deep] = l; l += side_bytes(TABLED, r); r = skip(TABLED, r); }
+            if (l + TAIL != x.records) die("bad records in", x.name.c_str());
+            std::atomic<long> next{0}; parallel([&] { for (long s; (s = next++) < sets;) ::unpack(SYMBOLS, from, w, s, std::min(deep, x.blocks() - s * deep)); });
+            if (own) system_::unmap(buffer, pages(x.bytes));
         }
-        if (full) madvise(buffer, pages(order[0]->bytes), MADV_DONTNEED);
-        if (most) {
-            // A thread that comes back late to a stage that is over (stages.h) may find another matrix in the slot. What it computes is thrown away, but its way through the weights
-            // must not lead out of the slots: so the starts of the records do not come from there, and behind the last slot there is room for a piece whose records are all taken
-            // for the longest ones.
-            static_assert(32 / 2 * (D / 256) * ANY_RECORD <= BEYOND && SET / 2 * (F / 256) * ANY_RECORD <= BEYOND, "");      // double blocks of a lot
-            uint8_t *const slots = (uint8_t *)huge(most * Stream::SLOTS + BEYOND); weights_bytes = most * Stream::SLOTS;
-            const auto starts = [&](const Stored &x) {                              // where the records of each set begin, from the file; they stay in memory
-                const size_t n = 4 * ((x.n_out / 16 + SET - 1) / SET), at = x.at + x.side, page = at & ~(size_t)4095, bytes = pages(at + n - page);
-                uint8_t *const p = (uint8_t *)aligned_alloc(4096, bytes);
-                if (pread(fd[x.file], p, bytes, page) < (ssize_t)(at + n - page)) die("cannot read the weights");
-                uint8_t *const to = (uint8_t *)aligned_alloc(64, (n + 63) & ~(size_t)63);
-                memcpy(to, p + (at - page), n), free(p);
-                return (const uint32_t *)to;
-            };
-            for (const Stored &x : all) if (x.streamed) {
-                uint8_t *const to = slots + most * (stream.items.size() % Stream::SLOTS); Matrix a; a.n_out = x.n_out; a.n_in = x.n_in; a.disk = stream.items.size();
-                a.w.code = x.code; a.w.groups = x.n_in / 256; a.w.q = to; a.w.lie(x.gap); a.w.side = to + x.side; a.w.at = starts(x); mat[x.name] = a; stream.items.push_back({fd[x.file], x.at, pages(x.bytes), to, x.turned()}); stream_bytes += pages(x.bytes);
-            }
-        }
-        weights_bytes += total; unpacked_share = (double)fast / blocks; for (auto &x : fd) if (!most) close(x.second);
+    }
+    // A matrix to its place in memory: its numbers, and what kernels want to know about them. Passes may go on meanwhile. settle: they use it there from now on.
+    void prepare(Stored &x, uint8_t *buffer = 0) {
+        fill(x, buffer);
+        const Weights w = lying(x); const long strips = x.n_out / 16, sets = (strips + SET - 1) / SET;
+        if (x.fades) x.table.assign(w.at, w.at + sets);
 #if APPLE_UNIT
-        if (apple::there()) for (auto &x : mat) if (x.second.w.code == PACKED && x.second.disk < 0) {
-            Weights &w = x.second.w; const long strips = x.second.strips(), sets = (strips + SET - 1) / SET; uint16_t *const length = new uint16_t[sets * w.groups * 2]; std::atomic<long> next{0};
-            parallel([&] { for (long s; (s = next++) < sets;) apple::lengths(w, s, (int)std::min((long)SET, strips - s * SET) / 2, length); }); w.length = length;
+        if (apple::there() && w.code == PACKED) {
+            x.lengths.resize(sets * w.groups * 2); std::atomic<long> next{0};
+            parallel([&] { for (long s; (s = next++) < sets;) apple::lengths(w, s, (int)std::min((long)SET, strips - s * SET) / 2, x.lengths.data()); });
         }
 #endif
     }
+    void settle(const Stored &x) {
+        Matrix a; a.n_out = x.n_out; a.n_in = x.n_in; a.w = lying(x);
+        if (x.fades) a.w.at = x.table.data();
+#if APPLE_UNIT
+        if (x.lengths.size()) a.w.length = x.lengths.data();
+#endif
+        mat[x.name] = a;
+        keep(x.home, pages(x.held()));
+    }
+    void bring(Stored &x, uint8_t *buffer = 0) { prepare(x, buffer); settle(x); }
+    // Memory that the system cannot take for other programs (gx_hold, give.h): the matrices at home, the reader's slots, the work space, and of the long context what
+    // is filled.
+    enum Hold { LOOSE, HELD, ENOUGH } hold = LOOSE;                                // ENOUGH: the system did not allow more than what is held by now
+    std::vector<std::pair<const void *, size_t>> lasting;                          // tables that every pass reads
+    size_t filled = 0;                                                             // bytes that are held of every head of the long context
+    void keep(const void *p, size_t n) {
+        if (hold != HELD || system_::hold(p, n, true)) return;
+        fprintf(stderr, "engine: the system does not let more than this be held in memory\n");
+        hold = ENOUGH;
+    }
+    void let_go(const void *p, size_t n) { if (hold != LOOSE) system_::hold(p, n, false); }
+    size_t head_bytes() const { return (size_t)(cap / grain) * gchunk; }
+    void keep_context() {                                                          // before every pass
+        const size_t want = std::min((size_t)((n_ctx + MAX_POS) / grain + 1) * gchunk, head_bytes());
+        if (hold != HELD || want <= filled) return;
+        for (size_t h = 0; h < stride_g; h++) keep(kv_g + h * head_bytes() + filled, want - filled);
+        filled = want;
+    }
+    void hold_all(bool on) {
+        if (on && hold != LOOSE) return;
+        if (on) hold = HELD;
+        const auto change = [&](const void *p, size_t n) { on ? keep(p, n) : let_go(p, n); };
+        const char *const context = (const char *)kv_g, *const behind = context + stride_g * head_bytes();
+        for (const Stored &x : stored) if (!x.streamed) change(x.home, pages(x.held()));
+        if (slots) change(slots, slot * Stream::SLOTS);
+        for (const auto &x : lasting) change(x.first, x.second);
+        change(arena, context - arena), change(behind, arena + arena_used - behind);
+        if (on) return keep_context();
+        for (size_t h = 0; h < stride_g; h++) let_go(kv_g + h * head_bytes(), filled);
+        filled = 0, hold = LOOSE;
+    }
+    // Where the records of each set begin, from the file, for a matrix that stays there.
+    const uint32_t *starts(Stored &x) {
+        if (x.starts.empty()) {
+            const size_t n = (x.n_out / 16 + SET - 1) / SET, at = x.at + x.side, page = at & ~(size_t)4095, bytes = pages(at + 4 * n - page);
+            uint8_t *const p = (uint8_t *)aligned_alloc(4096, bytes);
+            if (pread(file(x.file), p, bytes, page) < (ssize_t)(at + 4 * n - page)) die("cannot read the weights");
+            x.starts.resize(n), memcpy(x.starts.data(), p + (at - page), 4 * n);
+            free(p);
+        }
+        return x.starts.data();
+    }
+    // The matrices that every pass reads again get numbers in the order of the pass, and the slots that they come to. A thread that comes back late to a stage that is over
+    // (stages.h) may find another matrix in the slot. What it computes is thrown away, but its way through the weights must not lead out of the slots: so the starts of the
+    // records do not come from there, and there is room behind the last slot.
+    static_assert(32 / 2 * (D / 256) * ANY_RECORD <= BEYOND && SET / 2 * (F / 256) * ANY_RECORD <= BEYOND, "");      // double blocks of a lot
+    size_t largest_streamed() const { size_t most = 0; for (const Stored &x : stored) if (x.streamed) most = std::max(most, pages(x.bytes)); return most; }
+    void number() {
+        const size_t most = largest_streamed();
+        if (most != slot) { if (slots) system_::unmap(slots, slot * Stream::SLOTS + BEYOND); slots = most ? (uint8_t *)huge(most * Stream::SLOTS + BEYOND) : 0; keep(slots, most * Stream::SLOTS); weights_bytes += ((double)most - slot) * Stream::SLOTS; slot = most; }
+        stream.items.clear(); stream_bytes = 0;
+        for (Stored &x : stored) if (x.streamed) {
+            uint8_t *const to = slots + slot * (stream.items.size() % Stream::SLOTS); Matrix a; a.n_out = x.n_out; a.n_in = x.n_in; a.disk = stream.items.size();
+            a.w.code = x.code; a.w.groups = x.n_in / 256; a.w.q = to; a.w.lie(x.gap); a.w.side = to + x.side; a.w.at = starts(x); mat[x.name] = a; stream.items.push_back({file(x.file), x.at, pages(x.bytes), to, x.turned()}); stream_bytes += pages(x.bytes);
+        }
+    }
+    // Where the matrices lie at home. Those from the disk get no more than addresses, for the day when there is room. One that may leave has a region of its own if its memory
+    // does not come free otherwise, or if the system may take it back (fading.h), with room behind it for a thread that comes late, as behind the reader's slots.
+    static bool apart(const Stored &x) { return x.fades || (system_::WHOLE_REGIONS && rank(x) >= 0); }
+    static size_t place_bytes(const Stored &x) { return pages(x.held()) + (apart(x) ? (size_t)BEYOND : 0); }
+    void places() {
+        const auto has = [&](const Stored &x) { return !x.streamed || later; };
+        size_t joint = 0;
+        for (Stored &x : stored) {
+            x.fades = system_::FADES && may_fade && x.name[0] == 'L' && rank(x) >= 0;
+            if (!has(x)) continue;
+            if (!apart(x)) { joint += place_bytes(x); continue; }
+            x.home = (uint8_t *)(x.fades ? system_::fading(place_bytes(x)) : huge(place_bytes(x)));
+            if (!x.home) die("no memory that fades");
+        }
+        uint8_t *base = (uint8_t *)huge(joint); for (const bool streamed : {false, true}) for (Stored &x : stored) if (has(x) && !apart(x) && x.streamed == streamed) x.home = base, base += place_bytes(x);
+    }
+    // Weights to memory. Those to be unpacked come first, the largest of them first: the buffer for their coded form is gone before memory is full.
+    void load() {
+        size_t total = 0, blocks = 0, fast = 0; std::vector<Stored *> order; places();
+        for (Stored &x : stored) { blocks += x.blocks(); if (x.unpacked || x.code == PACKED) fast += x.blocks(); if (!x.streamed) total += pages(x.held()), order.push_back(&x); }
+        std::stable_sort(order.begin(), order.end(), [](const Stored *a, const Stored *b) { return a->unpacked != b->unpacked ? a->unpacked : a->unpacked && a->bytes > b->bytes; });
+        uint8_t *const buffer = order[0]->unpacked ? (uint8_t *)huge(pages(order[0]->bytes)) : 0; bool full = buffer; const auto drop = [&] { if (full) system_::unmap(buffer, pages(order[0]->bytes)), full = false; };
+        for (Stored *x : order) { if (!x->unpacked) drop(); bring(*x, buffer); }
+        drop(); weights_bytes = total; unpacked_share = (double)fast / blocks; number();
+        if (std::any_of(stored.begin(), stored.end(), [](const Stored &x) { return x.fades; })) return;      // whatever fades is read again from its file
+        for (auto f = files.begin(); f != files.end();) if (std::any_of(stream.items.begin(), stream.items.end(), [&](const Stream::Item &i) { return i.fd == f->second; })) f++; else close(f->second), f = files.erase(f);
+    }
+    // The layers' matrices, where they are now, and the steps of a pass.
+    void link() {
+        for (int l = 0; l < layers; l++) { Layer &a = L[l]; const std::string p = "L" + std::to_string(l) + "."; a.q = m(p + "q"); a.g = m(p + "g"); a.k = m(p + "k"); a.v = m(p + "v"); a.o = m(p + "o"); a.gu = m(p + "gu"); a.d = m(p + "d");
+            if (mat.count(p + "gu2")) a.gu2 = m(p + "gu2");
+            if (mat.count(p + "d2")) a.d2 = m(p + "d2"), a.d2.from = a.d.n_in / 256;
+            for (Step *s : {&a.in, &a.gate, &a.out, &a.up, &a.down}) *s = Step(); }
+        last_kv = Step();
+        for (Layer &a : L) {
+            for (const Matrix *x : {&a.g, &a.k, &a.v}) alike(a.q, *x);
+            alike(a.gu, a.gu2), alike(a.d, a.d2);
+            a.own_gate = a.q.disk >= 0 && a.g.disk >= 0;                           // the gate has its own step then, so that the queries need not wait for it
+            a.in.add(a.q, 32, 1, 8704, 0); (a.own_gate ? a.gate : a.in).add(a.g, 32, 1, 8704, 4096); a.in.add(a.k, 8, 0, 8704, 8192); a.in.add(a.v, 8, 0, 8704, 8448);
+            a.out.add(a.o, 8, 0, D);
+            if (!a.gu2.w.q) a.up.add(a.gu, 32, 2, 512); else a.up.add(a.gu, 32, 0, 512), a.up.add(a.gu2, 32, 2, 512, a.gu.n_out / 2);
+            a.down.add(a.d, 8, 0, D); if (a.d2.w.q) a.down.add(a.d2, 8, 0, D, MAX_POS * D);
+        }
+        // Not if a matrix after them comes from the disk: its reader counts on every pass to use it.
+        { Layer &a = L.back(); last_kv.add(a.k, 8, 0, 8704, 8192); last_kv.add(a.v, 8, 0, 8704, 8448); cut_last = !(a.in.disk || a.gate.disk || a.out.disk || a.up.disk || a.down.disk); }
+    }
+    static void alike(const Matrix &a, const Matrix &b) { if (b.n_out && trellis(b.w.code) != trellis(a.w.code)) die("a trellis code beside another one: they want the same input in different ways"); }
+    // Which matrices leave the memory first if it is too small for all of them. 0: outputs of the attention, and what the index marks for the disk; 1: queries and gates; 2: the
+    // matrices behind gate and up; 3: gate and up, the largest; -1: stays. What stays, with the context, takes less than 4 GB: keys and values, the output matrix, the drafter.
+    static int rank(const Stored &x) {
+        const std::string part = x.name[0] == 'L' ? x.name.substr(x.name.find('.') + 1) : "";
+        return x.may_stream || part == "o" ? 0 : part == "q" || part == "g" ? 1 : part == "d" || part == "d2" ? 2 : part == "gu" || part == "gu2" ? 3 : -1;
+    }
     // PACKED is faster and larger than TABLED, so memory is time. room: bytes for the weights. Matrices are streamed until everything else fits unpacked,
     // but not more than the disk delivers in a round of about 0.3 s with a tenth to spare. The head goes first, a round uses it twice.
-    void plan(std::vector<Stored> &all, size_t room, int streamed) {
-        typedef std::vector<Stored *> List; const size_t S = Stream::SLOTS; size_t need = 0, more = 0, slot = 0; List o, q, g, d;       // o: the attention outputs, and what the index marks for the disk
+    // later: bytes for the weights that there may be in the end, where the system lets the engine take memory from programs that rest (give.h); 0: it has to do with
+    // room. Then it begins with as many matrices as have room now, unpacked if all of them can be that in the end, and the others come home step by step. keeps: bytes that
+    // such a system keeps free. An engine that took them all at once would make it squeeze the other programs for half a minute, and would be slow meanwhile, so it opens with less.
+    void plan(std::vector<Stored> &all, const size_t free, size_t later, size_t keeps, int streamed) {
+        const size_t room = free - std::min(free, keeps);
+        enum { RANKS = 4 }; typedef std::vector<Stored *> List; const size_t S = Stream::SLOTS; size_t need = 0, more = 0, largest = 0; List of[RANKS], gates;
+        size_t all_unpacked = 0; for (const Stored &x : all) all_unpacked += pages(x.code == TABLED ? x.unpacked_bytes() : x.bytes);
+        if (all_unpacked <= later) for (Stored &x : all) x.unpacked = x.code == TABLED;
         for (Stored &x : all) {
-            need += pages(x.bytes); if (x.code == TABLED) more += pages(x.unpacked_bytes()) - pages(x.bytes);
-            const std::string part = x.name[0] == 'L' ? x.name.substr(x.name.find('.') + 1) : "";
-            if (x.may_stream || part == "o") o.push_back(&x), slot = std::max(slot, pages(x.bytes)); else if (part == "q") q.push_back(&x); else if (part == "g") g.push_back(&x); else if (part == "d") d.push_back(&x);
+            need += pages(x.held()); if (x.code == TABLED && !x.unpacked) more += pages(x.unpacked_bytes()) - pages(x.bytes);
+            const int r = rank(x); if (r == 0) largest = std::max(largest, pages(x.bytes));
+            if (r == 1 && x.name.back() == 'g') gates.push_back(&x); else if (r >= 0) of[r].push_back(&x);
         }
-        const auto spread = [](List &to, const List &v, size_t n) { for (size_t i = 0; i < n; i++) to.push_back(v[i * v.size() / n]); };       // n of them, evenly over the layers
-        const auto choice = [&](size_t a, size_t b, size_t c) { List v; spread(v, o, a); spread(v, q, std::min(b, q.size())); spread(v, g, b - std::min(b, q.size())); spread(v, d, c); return v; };
-        const auto taken = [&](const List &v) { size_t sum = need, most = 0; for (const Stored *x : v) sum -= pages(x->bytes), most = std::max(most, pages(x->bytes)); return sum + S * most; };       // with the reader's slots
-        List v;
-        if (streamed >= 0) v = choice(std::min((size_t)streamed, o.size()) / S * S, 0, 0);
+        // n[r] matrices of rank r, evenly over the layers; of rank 1 first queries, then gates: a gate from the disk beside the queries costs its layer one more step
+        struct Counts { size_t n[RANKS]; };
+        const auto choice = [&](const Counts &c) {
+            List v; const auto spread = [&](const List &from, size_t n) { for (size_t i = 0; i < n; i++) v.push_back(from[i * from.size() / n]); };
+            for (int r = 0; r < RANKS; r++) { spread(of[r], std::min(c.n[r], of[r].size())); if (r == 1) spread(gates, c.n[1] - std::min(c.n[1], of[1].size())); }
+            return v;
+        };
+        const auto taken = [&](const List &v) { size_t sum = need, most = 0; for (const Stored *x : v) sum -= pages(x->held()), most = std::max(most, pages(x->bytes)); return sum + S * most; };       // with the reader's slots
+        Counts c = {};
+        if (streamed >= 0) c.n[0] = std::min((size_t)streamed, of[0].size()) / S * S;
         else {
-            const size_t most = std::min((size_t)(disk_rate * .27 / std::max(slot, (size_t)1)), o.size()) / S * S; size_t a = 0, b = 0, c = 0;
-            while (a < most && taken(choice(a, 0, 0)) + more > room) a += S;
-            // A long context takes the memory of more matrices than that. Then all attention outputs are streamed, then query projections and gates
-            // (the same size; a gate from the disk costs its layer one more step), then the largest matrices that a pass can wait for, the down
-            // projections; as few as possible, because every pass reads them again and the disk sets the pace.
-            if (taken(choice(a, 0, 0)) > room) {
-                a = o.size() / S * S; while (b < q.size() + g.size() && taken(choice(a, b, 0)) > room) b++;
-                while (c < d.size() && taken(choice(a, b, c)) > room) c++;
-                while ((a + b + c) % S) { if (b < q.size() + g.size()) b++; else if (c < d.size()) c++; else break; }       // the reader's slots go round: a pass must take a multiple of them
+            const size_t most = std::min((size_t)(disk_rate * .27 / std::max(largest, (size_t)1)), of[0].size()) / S * S;
+            while (c.n[0] < most && taken(choice(c)) + more > room) c.n[0] += S;
+            // A long context, or a computer with little memory, takes the memory of more matrices than that: one rank after the other, as few as possible, because every pass
+            // reads them again and the disk sets the pace. The reader's slots go round, so a pass must take a multiple of them.
+            if (taken(choice(c)) > room) {
+                const auto there = [&](int r) { return of[r].size() + (r == 1 ? gates.size() : 0); }; size_t sum = c.n[0] = of[0].size() / S * S;
+                const auto one_more = [&] { for (int r = 1; r < RANKS; r++) if (c.n[r] < there(r)) return c.n[r]++, sum++, true; return false; };
+                while (sum % S || taken(choice(c)) > room) if (!one_more()) break;
+                for (int r = RANKS; sum % S;) if (c.n[r - 1]) c.n[r - 1]--, sum--; else r--;
             }
-            v = choice(a, b, c);
         }
-        const size_t now_ = taken(v); if (now_ > room) { fprintf(stderr, "engine: the weights take %.2f GB and there is room for %.2f GB\n", now_ / 1e9, room / 1e9); exit(1); }
+        const List v = choice(c); const size_t now_ = taken(v);
+        // Even that may be more than is free. Where the system says when it is short of memory (later), one step more does no harm: the engine would ask for it in its first calm
+        // minute. Much more does: on a Mac with 16 GB and other programs, before it could do with so little, the system wrote 300 GB to the disk in 16 minutes, for 0.4 tokens a second.
+        if (now_ > std::max(free, std::min(later, free + Balance::STEP))) {
+            fprintf(stderr, "engine: %.2f GB of memory are missing: %.2f GB are free, and the context and the weights that have to stay in memory take %.2f GB. Close other programs, or ask for a shorter context\n",
+                    (now_ - free) / 1e9, (free + other_bytes) / 1e9, (now_ + other_bytes) / 1e9);
+            exit(1);
+        }
         for (Stored *x : v) x->streamed = true;
-        size_t left = room - now_; std::vector<Stored *> order; for (Stored &x : all) if (x.name == "head" || x.name == "head2") order.push_back(&x);
+        size_t left = room - std::min(now_, room); std::vector<Stored *> order; for (Stored &x : all) if (x.name == "head" || x.name == "head2") order.push_back(&x);
         for (Stored &x : all) if (x.name != "head" && x.name != "head2") order.push_back(&x);
-        for (Stored *x : order) if (x->code == TABLED && !x->streamed) { const size_t e = pages(x->unpacked_bytes()) - pages(x->bytes); if (e <= left) x->unpacked = true, left -= e; }
+        for (Stored *x : order) if (x->code == TABLED && !x->streamed && !x->unpacked) { const size_t e = pages(x->unpacked_bytes()) - pages(x->bytes); if (e <= left) x->unpacked = true, left -= e; }
     }
     // What the numbers of the global layers are like, from a run over varied texts. For each layer and key/value head, by dimension: mean of the keys, largest
     // and root mean square of the keys without it, largest and root mean square of the queries, largest value. The grids of a new context come from it.
     void read_grids(const std::string &dir) {
         const std::string path = dir + "/grids.bin"; FILE *f = fopen(path.c_str(), "rb"); float p[6][HD];
-        for (Layer &a : L) if (!a.local) for (far_::Grid &g : a.start) { if (!f || fread(p, sizeof p, 1, f) != 1) die("a long context needs", path.c_str()); far_::make_grid(g, p[0], p[1], p[2], p[4], p[5]); }
+        for (Layer &a : L) if (!a.local) for (far_::Grid &g : a.start) { if (!f || fread(p, sizeof p, 1, f) != 1) die("a long context needs", path.c_str()); far_::make_grid(g, p[0], p[1], p[2], p[4], p[5]); float *const most = a.far[&g - a.start].halves.most; memcpy(most, p[1], HD * 4), memcpy(most + HD, p[5], HD * 4); }
         fclose(f); empty();
     }
+    size_t later = 0;                                                              // bytes that the engine may take in the end, if that can be more than at the start; else 0
+    bool may_fade = false;                                                         // the weights lie where the system may take them back between two passes (fading.h), if it has such memory
     double disk_rate = 0, weights_bytes = 0, unpacked_share = 0, stream_bytes = 0, other_bytes = 0; size_t stride_l = 0, stride_g = 0; int grain = 32; enum { GCHUNK = 64 * HD * 2 }; size_t gchunk = GCHUNK; far_::Packed packed;      // gchunk: bytes of a chunk as it is kept, less than GCHUNK for packed units
      uint16_t *kv_l = 0, *kv_f = 0; uint8_t *kv_g = 0;      // kv_l, kv_f, kv_g: the ring of the window, the ring and the rest of the global layers; stride_g: global heads; grain: slots in a chunk of one of them, GCHUNK bytes: 32 in BF16, 64 in 8 bits
-    // room: bytes that the engine may take in all. streamed: how many matrices each pass reads from the disk, -1 for as many as the plan finds useful, SHORTER for
+    // room: bytes that the engine may take at the start. later_: in the end, where the system says whether it is calm; 0 elsewhere. streamed: how many matrices each pass reads from the disk, -1 for as many as the plan finds useful, SHORTER for
     // the same after the context has given up the memory that they need, down to 32,768 positions.
     enum { SHORTER = -2 };
     int format() const { return compact ? grain << 20 | (packed.on() ? ((packed.kb - 4) * 3 + packed.vb - 3) << 15 : 0) | (int)gchunk : (int)GCHUNK; }     // of a saved context
-    Engine(const std::string &dir, int cap_, size_t room, int streamed, int back, int compact_) {
+    Engine(const std::string &dir, int cap_, size_t room, size_t later_, int streamed, int back, int compact_, bool fading_ = false) {
         cap = (cap_ + 63) & ~63; compact = compact_ < 0 ? cap > 32768 : compact_ > 0; grain = compact ? (int)far_::SLOTS : 32;
         if (compact_ >= 44) { const int kb = compact_ / 10, vb = compact_ % 10; if (kb < 4 || kb > 6 || vb < 4 || vb > 6) die("compact: 1 for 8 bits, or the bits of keys and values, 44 to 66"); packed.set(kb, vb); gchunk = packed.bytes; }      // packed units (far.h)
-        static_assert(far_::UNIT == 64 * HD * 2, ""); pool.start(); std::vector<Stored> all; std::map<std::string, size_t> vecs; std::string file;
+        static_assert(far_::UNIT == 64 * HD * 2, ""); pool.start(); std::vector<Stored> &all = stored; std::map<std::string, size_t> vecs; std::string file; folder = dir;
         FILE *f = fopen((dir + "/index.txt").c_str(), "r"); if (!f) die("cannot open index.txt");
         char kind[16], name[64];
         while (fscanf(f, "%15s", kind) == 1) {
@@ -1033,6 +1215,7 @@ struct Engine {                                                                 
             else if (!strcmp(kind, "vec")) { if (fscanf(f, "%63s %zu %zu", name, &n, &o) != 3) die("bad index"); vecs[name] = o; }
             else {
                 if (fscanf(f, "%63s %d %d %d %zu %zu %zu %zu %zu", name, &x.code, &x.n_out, &x.n_in, &x.at, &x.bytes, &x.gap, &x.side, &x.records) != 9) die("bad index");
+                if (x.code < PACKED || x.code > TRELLIS3) die("these weights need a newer version of this engine: it does not know the format of", name);
                 x.name = name; x.file = file; x.may_stream = *kind == 'd'; all.push_back(x);
             }
         }
@@ -1048,22 +1231,24 @@ struct Engine {                                                                 
         const auto arena_bytes = [&] { return (size_t)(ring / 32) * stride_l * 2 + (size_t)(cap / grain) * heads_g * gchunk + 8192 + ((size_t)fresh * heads_g * 2 * HD * 2 + 4096) + ((size_t)60 << 20) + std::max((size_t)32 * span, (size_t)BLOCK * D / 2) * 4 * ALL + long_bytes; };
 
         struct stat st; const int fd = direct(dir + "/small.bin"); fstat(fd, &st); const std::string slim_file = dir + "/draft_head.bin"; const size_t slim_bytes = vecs.count("D.norm") && !access(slim_file.c_str(), R_OK) ? words::Head::bytes(VOCAB) : 0;
+        later = later_, may_fade = fading_; const size_t most = std::max(room, later);                 // a context takes memory only as it grows: it need not be shorter than there will be room for
         if (streamed == SHORTER) {
             enum { LEAST = 32768, STEP = 4096 }; size_t all_of_it = arena_bytes() + st.st_size + pages(slim_bytes); for (const Stored &x : all) all_of_it += pages(x.bytes);
-            const size_t each = (size_t)(STEP / grain) * heads_g * gchunk; if (all_of_it > room && cap > LEAST) cap = (int)std::max((long)LEAST, cap / STEP * (long)STEP - (long)((all_of_it - room + each - 1) / each) * STEP);
+            const size_t each = (size_t)(STEP / grain) * heads_g * gchunk; if (all_of_it > most && cap > LEAST) cap = (int)std::max((long)LEAST, cap / STEP * (long)STEP - (long)((all_of_it - most + each - 1) / each) * STEP);
             streamed = -1;
         }
         arena_size = arena_bytes(); arena = (char *)huge(arena_size);
-        float *const small = (float *)huge(st.st_size); read(fd, (uint8_t *)small, 0, st.st_size); close(fd); for (auto &x : vecs) vec[x.first] = small + x.second;
+        float *const small = (float *)huge(st.st_size); read(fd, (uint8_t *)small, 0, st.st_size); lasting.push_back({small, st.st_size}); close(fd); for (auto &x : vecs) vec[x.first] = small + x.second;
         if (streamed < 0) disk_rate = measure(dir, all);
-        const size_t others = arena_size + st.st_size + pages(slim_bytes); other_bytes = others; if (others > room) die("no room for the context"); plan(all, room - others, streamed);
-        load(dir, all);
+        const size_t others = arena_size + st.st_size + pages(slim_bytes); other_bytes = others; if (others > most) die("no room for the context"); plan(all, room - std::min(others, room), later - std::min(others, later), later ? (size_t)Balance::base(system_::memory()) : 0, streamed);
+        load();
         if (slim_bytes) {
             uint8_t *const p = (uint8_t *)huge(pages(slim_bytes)); const int f = direct(slim_file); read(f, p, 0, slim_bytes); close(f); if (!slim.open(p, VOCAB)) die("not a small output matrix:", slim_file.c_str());
+            lasting.push_back({p, slim_bytes});
             enum { CUT = 16 }; for (int i = 0, n = (slim.n + CUT - 1) / CUT; i < n; i++) look_step.part[(long)i * T / n].push_back({0, i * CUT, std::min((int)CUT, slim.n - i * CUT), 0, 0, -1});
         }
         const int8_t *b = (const int8_t *)rows(dir + "/books.bin", 2 * (size_t)VOCAB * (RANK + 4));
-        const size_t one = (size_t)VOCAB * RANK; book[0] = b; bscale[0] = (const float *)(b + one); book[1] = b + one + 4 * VOCAB; bscale[1] = (const float *)(book[1] + one);
+        const size_t one = (size_t)VOCAB * RANK; lasting.push_back({b, 2 * (size_t)VOCAB * (RANK + 4)}); book[0] = b; bscale[0] = (const float *)(b + one); book[1] = b + one + 4 * VOCAB; bscale[1] = (const float *)(book[1] + one);
         if (!access((dir + "/embed8.bin").c_str(), R_OK)) embed8 = rows(dir + "/embed8.bin", (size_t)VOCAB * EMBED8_ROW);       // 8 bits a weight, if the directory has it
         else embed = rows(dir + "/embed.bin", (size_t)VOCAB * EMBED_ROW);
         L.resize(layers);
@@ -1072,31 +1257,21 @@ struct Engine {                                                                 
         kv_f = block<uint16_t>((size_t)fresh * heads_g * 2 * HD);
         auto kv = [&](KV &c) { c.k = kv_l + used_l; c.v = c.k + 32 * HD; used_l += 64 * HD; c.stride = stride_l; c.chunks = ring / 32; };
         auto kvg = [&](Layer &a) { for (int i = 0; i < 2; i++) { KV &c = a.kv[i]; c.k = (uint16_t *)(kv_g + used_g); c.v = c.k + 32 * HD; c.stride = 64 * HD; c.chunks = cap / 32; a.far[i].units = (int8_t *)kv_g + used_g; a.far[i].keys = kv_f + used_f; a.far[i].values = a.far[i].keys + (size_t)fresh * HD; a.far[i].ring = fresh; a.far[i].packed = packed; used_g += (size_t)(cap / grain) * gchunk; used_f += (size_t)fresh * 2 * HD; } };
-        for (int l = 0; l < layers; l++) { Layer &a = L[l]; const std::string p = "L" + std::to_string(l) + "."; a.q = m(p + "q"); a.g = m(p + "g"); a.k = m(p + "k"); a.v = m(p + "v"); a.o = m(p + "o"); a.gu = m(p + "gu"); a.d = m(p + "d");
-            if (mat.count(p + "gu2")) a.gu2 = m(p + "gu2");
-            if (mat.count(p + "d2")) a.d2 = m(p + "d2"), a.d2.from = a.d.n_in / 256;
-            a.n1 = v(p + "n1"); a.n2 = v(p + "n2"); a.n3 = v(p + "n3"); a.n4 = v(p + "n4"); a.local = l % 4 != 3; if (a.local) kv(a.kv[0]), kv(a.kv[1]); else kvg(a); }
+        for (int l = 0; l < layers; l++) { Layer &a = L[l]; const std::string p = "L" + std::to_string(l) + "."; a.n1 = v(p + "n1"); a.n2 = v(p + "n2"); a.n3 = v(p + "n3"); a.n4 = v(p + "n4"); a.local = l % 4 != 3; if (a.local) kv(a.kv[0]), kv(a.kv[1]); else kvg(a); }
         if (compact) read_grids(dir);
-        for (Layer &a : L) {
-            a.own_gate = a.q.disk >= 0 && a.g.disk >= 0;                           // a step waits for one matrix from the disk: then the gate has its own
-            a.in.add(a.q, 32, 1, 8704, 0); (a.own_gate ? a.gate : a.in).add(a.g, 32, 1, 8704, 4096); a.in.add(a.k, 8, 0, 8704, 8192); a.in.add(a.v, 8, 0, 8704, 8448);
-            a.out.add(a.o, 8, 0, D);
-            if (!a.gu2.w.q) a.up.add(a.gu, 32, 2, 512); else a.up.add(a.gu, 32, 0, 512), a.up.add(a.gu2, 32, 2, 512, a.gu.n_out / 2);
-            a.down.add(a.d, 8, 0, D); if (a.d2.w.q) a.down.add(a.d2, 8, 0, D, MAX_POS * D);
-        }
-        // Not if a matrix after them comes from the disk: its reader counts on every pass to use it.
-        { Layer &a = L.back(); last_kv.add(a.k, 8, 0, 8704, 8192); last_kv.add(a.v, 8, 0, 8704, 8448); cut_last = !(a.in.disk || a.gate.disk || a.out.disk || a.up.disk || a.down.disk); }
-        if (stream.items.size()) stream.start();
+        link(); if (stream.items.size()) stream.start();
         norm = v("norm"); head = m("head"); head_step.add(head, 32, mat.count("head2") ? 0 : 1, 512);
         if (mat.count("head2")) {
-            head2 = m("head2"); head_step.add(head2, 32, 1, 512, head.n_out); if (head.n_out + head2.n_out != VOCAB) die("the parts of the output matrix do not fit");
+            head2 = m("head2"); alike(head, head2); head_step.add(head2, 32, 1, 512, head.n_out); if (head.n_out + head2.n_out != VOCAB) die("the parts of the output matrix do not fit");
             word.resize(VOCAB); place.assign(VOCAB, -1); const float *x = v("words"); for (int i = 0; i < VOCAB; i++) { const int w = word[i] = (int)x[i]; if (w < 0 || w >= VOCAB || place[w] >= 0) die("bad order of the words"); place[w] = i; }
         }
         for (int p = 0; p < QH / 2; p++) heads_step.part[p * 2 * T / QH].push_back({0, p, 0, 0, 0, -1});
         if (mat.count("D.fc")) {
             fc = m("D.fc"); hp1 = m("D.hp1"); hp2 = m("D.hp2"); hnorm = v("D.hidden_norm"); dnorm = v("D.norm");
             for (int l = 0; l < DL; l++) { DraftLayer &a = dl[l]; const std::string p = "D" + std::to_string(l) + "."; a.q = m(p + "q"); a.k = m(p + "k"); a.v = m(p + "v"); a.o = m(p + "o"); a.gu = m(p + "gu"); a.d = m(p + "d"); a.ca1 = m(p + "ca1"); a.ca2 = m(p + "ca2"); a.cm1 = m(p + "cm1"); a.cm2 = m(p + "cm2");
-                a.n1 = v(p + "n1"); a.n2 = v(p + "n2"); a.qn = v(p + "qn"); a.kn = v(p + "kn"); a.ba = v(p + "ba"); a.bm = v(p + "bm"); for (auto &c : a.kv) kv(c); }
+                a.n1 = v(p + "n1"); a.n2 = v(p + "n2"); a.qn = v(p + "qn"); a.kn = v(p + "kn"); a.ba = v(p + "ba"); a.bm = v(p + "bm"); for (auto &c : a.kv) kv(c);
+                alike(a.ca1, a.ca2); alike(a.q, a.k); alike(a.q, a.v); alike(dl[0].k, a.k); alike(a.cm1, a.cm2); }
+            alike(hp1, hp2);
         }
         if (mat.count("D.fc")) {
             fc_step.add(fc, 8, 0, D);
@@ -1120,7 +1295,10 @@ struct Engine {                                                                 
 };
 
 #include "edit.h"
+#include "fading.h"
 #include "free_pass.h"
+#include "free_draft.h"
+#include "give.h"
 
 extern "C" {
 #ifdef TIMED
@@ -1128,15 +1306,54 @@ void gx_lines(uint64_t *out) { memcpy(out, spent, sizeof spent); memcpy(out + T 
 #endif
 void gx_fine(Engine *e, int on) { e->fine = on; }                                     // 15-bit activations, up to 48 nodes a pass, target only: a reference for tests
 #ifndef STAGES
-#define STAGES SOFT_TILES
+#define STAGES (SOFT_TILES ? 1 : 2)
 #endif
 // The passes of the target in stages, in which no thread waits for one that another program has pushed off its core. The numbers are the same.
-void gx_stages(Engine *e, int on) { if (!on) e->stages = 0; else if (!e->stages) e->stages = new FreePass(*e); }
-Engine *gx_open(const char *dir, int cap, size_t room, int streamed) { Engine *const e = new Engine(dir, cap, room, streamed, 2048, 0); gx_stages(e, STAGES); return e; }
+void gx_thrift(Engine *e, int on);
+void gx_fading(Engine *e, int on);
+// on: 0 barriers, 1 stages, 2 stages while another program disturbs the threads (calm.h).
+void gx_stages(Engine *e, int on) {
+    if (!on) e->stages = 0, e->free_draft = 0; else if (!e->stages) e->stages = new FreePass(*e), e->free_draft = e->fc.w.q ? new FreeDraft(*e->stages) : 0;
+    delete e->calm; e->calm = on == 2 ? new Calm : 0;
+}
+int gx_calm(Engine *e, double *share) { if (share) *share = e->calm ? e->calm->share : -1; return e->in_stages(); }      // did the last pass go in stages, or will the next one? share: of the last pass (calm.h)
+// The drafter in stages or with barriers, where the passes go in stages (the default there: stages). on: 1 the drafts, 2 the features of a pass, 3 both. The numbers are the same.
+void gx_draft_stages(Engine *e, int on) { e->free_parts = on; }
+static bool free_drafts(const Engine *e, int part) { return e->free_draft && e->in_stages() && (e->free_parts & part) && !e->fine; }      // is this part of the drafter's work done in stages?
+static Engine *opened(Engine *e) { gx_stages(e, STAGES), gx_thrift(e, 1), gx_fading(e, 1); return e; }
+#ifdef FADING
+enum { TEST_FADING = 1 };                                                          // every engine of such a build
+#else
+enum { TEST_FADING = 0 };
+#endif
+Engine *gx_open(const char *dir, int cap, size_t room, int streamed) { return opened(new Engine(dir, cap, room, 0, streamed, 2048, 0, TEST_FADING)); }
 // compact: 1 keeps the keys and values of the global layers in 8 bits, 0 as BF16, -1 chooses 8 bits for more than 32768 positions.
-Engine *gx_open2(const char *dir, int cap, size_t room, int streamed, int back, int compact) { Engine *const e = new Engine(dir, cap, room, streamed, back, compact); gx_stages(e, STAGES); return e; }
+// later: bytes that it may take in the end, from programs that rest, where the system says whether it is calm (macOS); 0: no more than room.
+Engine *gx_open3(const char *dir, int cap, size_t room, size_t later, int streamed, int back, int compact) { return opened(new Engine(dir, cap, room, later, streamed, back, compact, TEST_FADING)); }
+// fading: the system may take back weights between two passes, if it has memory for that (macOS), and the pass reads them again from the disk (fading.h).
+Engine *gx_open4(const char *dir, int cap, size_t room, size_t later, int fading, int streamed, int back, int compact) { return opened(new Engine(dir, cap, room, later, streamed, back, compact, fading || TEST_FADING)); }
+Engine *gx_open2(const char *dir, int cap, size_t room, int streamed, int back, int compact) { return gx_open3(dir, cap, room, 0, streamed, back, compact); }
 // What the engine made of the memory: streamed matrices, bytes of weights in memory, share of the weights that are PACKED, speed of the disk in bytes a second.
 void gx_plan(Engine *e, double *out) { out[0] = e->stream.items.size(); out[1] = e->weights_bytes; out[2] = e->unpacked_share; out[3] = e->disk_rate; out[4] = e->stream_bytes; out[5] = e->other_bytes; }
+// Memory for other programs (give.h). gx_thrift: whether the engine gives it up by itself when the system takes it. gx_give, gx_home: at least so many bytes of
+// matrices leave the memory, or come home, now; returns the bytes. gx_hold: the weights stay in memory whatever other programs need, until the system says that this is
+// critical, or no longer. gx_pretend: for tests, one look at made-up numbers of the system (level: as in system.h) and a made-up time.
+void gx_thrift(Engine *e, int on) { if (!on && e->thrift) e->thrift->cancel(); if (!on) e->thrift = 0; else if (!e->thrift) e->thrift = new Thrift(*e); }
+void gx_hold(Engine *e, int on) { if (e->fading) e->fading->all(); e->hold_all(on); }
+// Whether weights that lie in such memory may go (gx_open4). gx_again: bytes that had to be read again since the last call.
+void gx_fading(Engine *e, int on) {
+    if (on ? e->fading || !e->stages || !Fading::any(*e) : !e->fading) return;
+    e->pool.gather();
+    if (on) e->fading = new Fading(*e); else e->fading->all(), delete e->fading, e->fading = 0;
+}
+#ifdef FADING
+void gx_takes(int n) { system_::takes() = n; }                                    // for tests: the pretended system takes every nth matrix that may go
+#endif
+double gx_again(Engine *e) { return e->fading ? (double)e->fading->told.exchange(0) : 0; }
+static size_t change(Engine *e, size_t bytes, bool home) { if (e->thrift) e->thrift->cancel(); return Thrift(*e).move(bytes, home); }
+size_t gx_give(Engine *e, size_t bytes) { return change(e, bytes, false); }
+size_t gx_home(Engine *e, size_t bytes) { return change(e, bytes, true); }
+void gx_pretend(Engine *e, size_t taken, size_t back, size_t free, int level, double waited, double time) { static Thrift *t = new Thrift(*e); e->clock[13] += waited; t->look({taken, back, free, level, (size_t)1 << 40}, time, false); }
 int gx_context(Engine *e) { return e->n_ctx; }
 int gx_cap(Engine *e) { return e->cap; }                                          // positions that the context can have
 int gx_amx() { return !SOFT_TILES; }                                              // are the tile instructions the processor's own?
@@ -1163,14 +1380,25 @@ void gx_exact(Engine *e, int on) {
     if (on && !e->compact && !e->wide[0] && e->cap > e->span) for (int t = 0; t < T; t++) e->wide[t] = (float *)huge((size_t)32 * (e->cap + 32) * 4);
 }
 long long gx_long_calls(Engine *e) { return e->long_calls; }
+// The attention over the slots in 8 bits by a sample of them, in lots of a share 1 / lots of a query's total weight, once there are `least` of them (sample.h). 0:
+// all slots again. Returns 0 if the engine keeps its context in a form that this cannot read.
+int gx_sample(Engine *e, int lots, int least) {
+    bool bytes = e->compact;
+    e->caches([&](far_::Cache &x) { bytes = bytes && !x.packed.on(); });
+    if (lots && !bytes) return 0;
+    delete e->sampling;
+    e->sampling = lots ? new Sampling(lots, least) : 0;
+    return 1;
+}
 void gx_long_from(int slot) { long_from = slot; }
 // A measurement only: an empty context whose next position is n (a multiple of 512), to see what the position alone does to the output.
-void gx_seek(Engine *e, int n) { long_from = n; if (e->compact) e->empty(), e->settle(e->border = n); e->n_ctx = e->n_draft = e->draft_lo = e->feat0 = e->high = n; }
+void gx_seek(Engine *e, int n) { long_from = n; e->layout(false); if (e->compact) e->empty(), e->settle(e->border = n); e->n_ctx = e->n_draft = e->draft_lo = e->feat0 = e->high = n; }
 // The state of the context to a directory and back. The region of the global layers only grows, so a save writes the chunks from position `from` on;
 // from = 0 writes everything. load: what = 1 reads only the ring and the counters (the global region in memory is that of the file, or a longer one).
 enum { MAGIC = 0x676c6d32 }; struct Saved { int magic, n_ctx, n_draft, draft_lo, high, ring, feat0, layers, cap, chunk, border, coarse, fresh; };
 void gx_save(Engine *e, const char *dir, int from) {
     const std::string d = dir; if (e->compact) from = e->same_grids(d + "/recent.bin") ? from / Engine::FAR * Engine::FAR : 0;      // another grid: the older slots have changed too
+    e->layout(false);
     const size_t c0 = from / e->grain, c1 = ((e->compact ? e->border : e->n_ctx) + e->grain - 1) / e->grain, chunk = e->gchunk, head = (size_t)(e->cap / e->grain) * chunk;
     if (c1 > c0) for (size_t h = 0; h < e->stride_g; h++) file_io(d + "/global.bin", e->kv_g + h * head + c0 * chunk, h * head + c0 * chunk, (c1 - c0) * chunk, true);
     file_io(d + "/local.bin", e->kv_l, 0, (size_t)(e->ring / 32) * e->stride_l * 2, true);
@@ -1182,8 +1410,11 @@ int gx_load(Engine *e, const char *dir, int what) {
     if (s.magic != MAGIC || s.ring != e->ring || s.fresh != e->fresh || s.layers != e->layers || s.n_ctx > e->cap || s.chunk != e->format()) return 0;
     const size_t chunk = e->gchunk;
     if (e->compact && what == 1) {                                                // do the slots in memory have the grids of the file?
-        e->caches([&](far_::Cache &x) { far_::finer(x, s.border); }); if (!e->same_grids(d + "/recent.bin")) what = 0;
+        bool same = true;
+        e->caches([&](far_::Cache &x) { far_::finer(x, s.border); same = same && (!x.halves.on || s.border <= x.halves.slots); });      // units in halves behind these slots may have other steps
+        if (!same || !e->same_grids(d + "/recent.bin")) what = 0;
     }
+    if (what != 1) e->caches([](far_::Cache &x) { x.halves.on = false, x.halves.slots = 0; });
     if (what != 1) for (size_t h = 0; h < e->stride_g; h++) file_io(d + "/global.bin", e->kv_g + h * (e->cap / e->grain) * chunk, h * (s.cap / e->grain) * chunk, (size_t)(((e->compact ? s.border : s.n_ctx) + e->grain - 1) / e->grain) * chunk, false);
     file_io(d + "/local.bin", e->kv_l, 0, (size_t)(e->ring / 32) * e->stride_l * 2, false); file_io(d + "/features.bin", e->feat, 0, (size_t)MAX_POS * DL * D * 4, false); e->recent(d + "/recent.bin", false);
     e->border = s.border; e->settle(s.coarse); e->n_ctx = s.n_ctx; e->n_draft = s.n_draft; e->draft_lo = s.draft_lo; e->high = s.high; e->feat0 = s.feat0; return 1;
@@ -1196,7 +1427,7 @@ int gx_convert(Engine *e, const char *dir, const char *kv) {
     const std::string d = dir; Saved s; file_io(d + "/state.bin", &s, 0, sizeof s, false);
     if (!e->compact || s.magic != MAGIC || s.ring != e->ring || s.fresh != e->fresh || s.layers != e->layers || s.n_ctx > e->cap) return 0;
     FILE *f = fopen(kv, "rb"); if (!f) return 0;
-    e->empty(); bool ok = true; int last = 0;
+    e->layout(false), e->empty(); bool ok = true; int last = 0;
     for (int border = 0; ok && border + Engine::FAR <= s.border; border += Engine::FAR) {
         for (Layer &a : e->L) if (!a.local) for (far_::Cache &x : a.far) for (int u = 0; u < Engine::FAR / far_::SLOTS; u++) { const int at = (border + far_::SLOTS * u) % x.ring; ok &= fread(x.keys + (size_t)(at / far_::SLOTS) * far_::HALF, 2, far_::HALF, f) == far_::HALF && fread(x.values + (size_t)at * HD, 2, far_::SLOTS * HD, f) == far_::SLOTS * HD; }
         if (ok) e->caches([&](far_::Cache &x) { if (far_::age(x, border)) last = border + Engine::FAR; });
@@ -1214,6 +1445,7 @@ int gx_convert(Engine *e, const char *dir, const char *kv) {
 void gx_forward(Engine *e, int M, const int *tok, const int *parent, const uint8_t *need, int *id, float *logit) {
     if (M < 1 || M > (e->fine ? (int)FINE : (int)MAX_POS) || e->n_ctx + M > e->cap) die("bad pass size");
     if (e->n_ctx - e->feat0 + M > MAX_POS) e->feat0 = e->n_ctx;                     // the drafter is not in use: drop its features
+    if (e->thrift) e->thrift->look(system_::memory(), now());
     e->M = M; e->tok = tok; e->n_need = 0; e->chain = true; e->high = std::max(e->high, e->n_ctx + M);
     for (int m = 0; m < M; m++) {
         const int p = parent ? parent[m] : m - 1; if (p >= m) die("a node comes before its parent");
@@ -1222,15 +1454,21 @@ void gx_forward(Engine *e, int M, const int *tok, const int *parent, const uint8
         e->pos[m] = p < 0 ? e->n_ctx : e->pos[p] + 1;
         if (!need || need[m]) e->need_row[e->n_need++] = m;
     }
-    const bool free = e->stages && !e->exact && !e->fine; e->by = free ? ALL : T;
+    e->layout(e->sampling && e->border >= e->sampling->least);
+    const bool free = e->in_stages() && !e->exact && !e->fine; const double lost = e->clock[13]; e->by = free ? ALL : T;
+    if (e->fading && !free) e->fading->all();
+    if (e->calm) e->calm->begin(now());
     if (free) e->stages->run(); else e->pool.run([](void *c, int t) { ((Engine *)c)->target(t); }, e);
+    if (e->calm && e->clock[13] - lost < .001) e->calm->end(now(), free ? ALL : T);     // threads that wait for the disk sleep, which says nothing
     for (int i = 0; i < e->n_need; i++) e->merge(i, TOP, id + i * TOP, logit + i * TOP, e->by);
+    if (e->thrift) e->thrift->ended = now();
 }
 // Several contexts in one pass, to record many replies at once: the cache is cut into S equal parts, at most a window each, and part s gets the next count[s]
 // tokens after its first base[s] positions. need, id and logit as above; the features of node m are in row m. The engine has no context of its own meanwhile;
 // it needs a ring as long as the cache (back = cap) and BF16 keys and values (compact = 0).
 void gx_many(Engine *e, int S, const int *count, const int *base, const int *tok, const uint8_t *need, int *id, float *logit) {
     e->part_slots = e->cap / S / 32 * 32; if (S > MAX_POS || e->compact || e->ring < e->cap || e->part_slots > e->window) die("this engine was not opened for several contexts");
+    if (e->thrift) e->thrift->look(system_::memory(), now());
     int M = 0; e->n_need = 0; e->n_ctx = e->n_draft = e->draft_lo = e->feat0 = 0;
     for (int s = 0; s < S; s++) {
         e->first_of[s] = M; e->base_of[s] = base[s]; if (base[s] + count[s] > e->part_slots || M + count[s] > MAX_POS) die("a context or the pass is full");
@@ -1239,8 +1477,10 @@ void gx_many(Engine *e, int S, const int *count, const int *base, const int *tok
             if (need[M]) e->need_row[e->n_need++] = M;
         }
     }
+    if (e->fading) e->fading->all();
     e->first_of[S] = M; e->M = M; e->tok = tok; e->contexts = S; if (M) e->pool.run([](void *c, int t) { ((Engine *)c)->target(t); }, e); e->contexts = 0;
     for (int i = 0; i < e->n_need; i++) e->merge(i, TOP, id + i * TOP, logit + i * TOP);
+    if (e->thrift) e->thrift->ended = now();
 }
 // The first n positions of part `from` also become those of part `to`.
 void gx_copy(Engine *e, int S, int from, int to, int n) {
@@ -1250,7 +1490,7 @@ void gx_copy(Engine *e, int S, int from, int to, int n) {
 // The same pass over a text, no tree: logp[m] is the log probability of next[m] after token m, over the whole vocabulary.
 void gx_score(Engine *e, int M, const int *tok, const int *next, int *id, float *logit, double *logp) {
     e->next = next; gx_forward(e, M, tok, 0, 0, id, logit); e->next = 0;
-    for (int m = 0; m < M; m++) { double s = 0; for (int t = 0; t < e->by; t++) s += e->mass[t][m]; logp[m] = 20 * tanh(e->next_z[m] * 0.19611613513818404 / 20) - log(s); }
+    for (int m = 0; m < M; m++) { double s = 0; for (int t = 0; t < e->by; t++) s += e->mass[t][m]; logp[m] = std::fma(20, tanh(e->next_z[m] * 0.19611613513818404 / 20), -log(s)); }
 }
 // Keep n nodes of the last pass, a path from the context, as the next positions of the context.
 void gx_commit(Engine *e, int n, const int *node) {
@@ -1264,7 +1504,7 @@ void gx_commit(Engine *e, int n, const int *node) {
 // the drafter's context begins after them.
 void gx_inject(Engine *e) {
     if (e->n_draft < e->feat0) e->n_draft = e->draft_lo = e->feat0;
-    while (e->n_draft < e->n_ctx) { e->M = std::min(e->n_ctx - e->n_draft, (int)MAX_POS); e->pool.run([](void *c, int t) { ((Engine *)c)->inject(t); }, e); e->n_draft += e->M; }
+    while (e->n_draft < e->n_ctx) { e->M = std::min(e->n_ctx - e->n_draft, (int)MAX_POS); if (free_drafts(e, 2)) e->free_draft->run(true); else e->pool.run([](void *c, int t) { ((Engine *)c)->inject(t); }, e); e->n_draft += e->M; }
     e->feat0 = e->n_ctx;
 }
 // Drafts for the positions after `token`, which is the first one not yet in the context. ids [15][16], unary [15][16], score [15][16 before][16].
@@ -1273,7 +1513,7 @@ void gx_draft(Engine *e, int token, int *ids, float *own) {
     gx_inject(e); e->anchor = token;
     if (e->n_ctx + BLOCK > e->cap) die("context is full");
     e->high = std::max(e->high, e->n_ctx + BLOCK);
-    e->pool.run([](void *c, int t) { ((Engine *)c)->draft(t); }, e);
+    if (free_drafts(e, 1)) e->free_draft->run(false); else e->pool.run([](void *c, int t) { ((Engine *)c)->draft(t); }, e);
     for (int i = 0; i < e->ahead - 1; i++) { if (ids) memcpy(ids + i * TOP, e->level[i].id, TOP * 4); if (own) memcpy(own + i * TOP, e->level[i].own, TOP * 4); }
 }
 void gx_ahead(Engine *e, int positions) { e->ahead = std::min(std::max(positions, 2), (int)BLOCK); }                       // for the next drafts: the drafter fills only so many positions of its block, the token and the words after it

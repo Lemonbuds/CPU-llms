@@ -57,11 +57,14 @@ struct Packed {
 };
 // What dimension i (of the values: HD + i) was before its grid became coarser: the step, and the numbers of the slots below `first`.
 struct Before { int first, i; float step; std::vector<int8_t> numbers; };
-struct Cache { int8_t *units = 0; uint16_t *keys = 0, *values = 0; int ring = 0; Grid grid; Packed packed; std::vector<Before> before; };     // units: bytes, or packed units of packed.bytes each; before: the latest changes of the grid, oldest first
 // Where a number of a slot is in its unit. Keys: tiles of 16 slots x 64 dimensions, four dimensions side by side. Values: tiles of 64 slots x 16
 // dimensions, four slots side by side, in the order in which the weights leave the registers.
 constexpr int key_place(int slot, int i) { return slot / 16 * 2048 + i / 64 * 1024 + i % 64 / 4 * 64 + slot % 16 * 4 + i % 4; }
 constexpr int value_place(int slot, int i) { return HALF + i / 16 * 1024 + (slot / 4 % 4 * 4 + slot / 16) * 64 + i % 16 * 4 + slot % 4; }
+}
+#include "halves.h"
+namespace far_ {
+struct Cache { int8_t *units = 0; uint16_t *keys = 0, *values = 0; int ring = 0; Grid grid; Packed packed; Halves halves; std::vector<Before> before; };      // units: bytes, or packed units of packed.bytes each, or halves; before: the latest changes of the grid, oldest first
 // Where the integer sums of query i for 16 dimensions from d on are in Work::acc: rows of tiles, or one behind the other.
 #ifdef __AMX_TILE__
 constexpr size_t sum_place(int i, int d) { return (size_t)(i / 32) * 4096 + i % 32 / 16 * 512 + 16 * (i % 16) + d / 32 * 1024 + d % 32 / 16 * 256; }
@@ -161,10 +164,57 @@ static inline void repack(const Packed &f, uint8_t *p, int i, float change) {
 }
 static inline float &step(Grid &g, int i) { return i < HD ? g.k[i] : g.v[i - HD]; }
 static inline int8_t &number(const Cache &c, int slot, int i) { return c.units[(size_t)(slot / SLOTS) * UNIT + (i < HD ? key_place(slot % SLOTS, i) : value_place(slot % SLOTS, i - HD))]; }
+static inline int8_t number_of(const Cache &c, int slot, int i) { return c.halves.on ? (int8_t)half_number((const uint8_t *)c.units + (size_t)(slot / SLOTS) * UNIT, c.halves.steps, i / HD, slot % SLOTS, i % HD) : number(c, slot, i); }
+// ---- units in halves. The steps for the first `slots` slots, from the largest numbers in each FAR of them. Returns whether a dimension has another step now.
+static inline bool steps_for(const Cache &c, int slots, Steps &steps) {
+    int top[2 * HD];
+    for (int i = 0; i < 2 * HD; i++) top[i] = std::min(127, (int)(c.halves.most[i] * (i < HD ? c.grid.k[i] : c.grid.v[i - HD])));
+    for (int b = 0; b < slots / FAR; b++) for (int i = 0; i < 2 * HD; i++) top[i] = std::max(top[i], (int)c.halves.tops[(size_t)b * 2 * HD + i]);
+    steps.set(top);
+    return memcmp(steps.of, c.halves.steps.of, sizeof steps.of) != 0;
+}
+static inline void largest(const int8_t *units, uint8_t *top) {                   // the largest numbers in FAR slots of bytes
+    memset(top, 0, 2 * HD);
+    for (int s = 0; s < 2 * FAR; s++) {
+        int8_t n[HD];
+        slot_numbers(units + (size_t)(s / 2 / SLOTS) * UNIT, s % 2, s / 2 % SLOTS, n);
+        for (int i = 0; i < HD; i++) top[s % 2 * HD + i] = std::max(top[s % 2 * HD + i], (uint8_t)abs(n[i]));
+    }
+}
+static void to_halves(Cache &c, int slots) {                                       // the first `slots` slots, a multiple of FAR
+    Halves &h = c.halves;
+    h.tops.resize((size_t)(slots / FAR) * 2 * HD);
+    for (int b = 0; b < slots / FAR; b++) largest(c.units + (size_t)b * FAR / SLOTS * UNIT, &h.tops[(size_t)b * 2 * HD]);
+    Steps steps;
+    steps_for(c, slots, steps), h.steps = steps, h.on = true, h.slots = slots;
+    alignas(64) int8_t unit[UNIT];
+    for (int u = 0; u < slots / SLOTS; u++) { int8_t *const at = c.units + (size_t)u * UNIT; memcpy(unit, at, UNIT), halve(unit, (uint8_t *)at, h.steps); }
+}
+static void to_bytes(Cache &c) {
+    alignas(64) uint8_t unit[UNIT];
+    for (int u = 0; u < c.halves.slots / SLOTS; u++) { int8_t *const at = c.units + (size_t)u * UNIT; memcpy(unit, at, UNIT), unhalve(unit, at, c.halves.steps); }
+    c.halves.on = false, c.halves.slots = 0;
+}
+// The slots below `slots` get the steps that the first `all` slots need. change[i], if it is not 0: their numbers of dimension i are multiplied by it and rounded.
+// given[i], if there is one: they become these numbers.
+static void restep(Cache &c, int slots, int all, const float *change, const int8_t *const *given) {
+    Halves &h = c.halves;
+    Steps steps;
+    if (steps_for(c, all, steps)) h.slots = std::min(h.slots, slots);              // whatever is behind them keeps the old steps
+    for (int i = 0; i < 2 * HD; i++) {
+        if (!change[i] && !given[i] && steps.of[i] == h.steps.of[i]) continue;
+        for (int n = 0; n < slots; n++) {
+            uint8_t *const unit = (uint8_t *)c.units + (size_t)(n / SLOTS) * UNIT;
+            const int x = half_number(unit, h.steps, i / HD, n % SLOTS, i % HD);
+            set_half_number(unit, steps, i / HD, n % SLOTS, i % HD, given[i] ? given[i][n] : change[i] ? (int)lrintf(x * change[i]) : x);
+        }
+    }
+    h.steps = steps;
+}
 // The FAR slots from `first` on, a multiple of FAR, go from the ring to 8 bits. Returns whether they did not fit the grid: then it is coarser now, and the
 // older units have been rounded to it. c.before has what they were, if they are bytes.
 static bool age(Cache &c, int first) {
-    Grid &g = c.grid; std::vector<float> x((size_t)2 * FAR * HD); float *const k = x.data(), *const v = k + (size_t)FAR * HD; float top[2 * HD] = {}, change[2 * HD]; std::vector<int> coarser;
+    Grid &g = c.grid; std::vector<float> x((size_t)2 * FAR * HD); float *const k = x.data(), *const v = k + (size_t)FAR * HD; float top[2 * HD] = {}, change[2 * HD] = {}; std::vector<int> coarser;
     for (int n = 0; n < FAR; n++) {
         const int s = (first + n) % c.ring; const uint16_t *p = c.keys + (size_t)(s / SLOTS) * HALF + s % SLOTS; alignas(64) uint16_t b[HD]; for (int i = 0; i < HD; i++, p += SLOTS) b[i] = *p;
         float *a = k + (size_t)n * HD, *w = v + (size_t)n * HD;
@@ -175,7 +225,7 @@ static bool age(Cache &c, int first) {
     for (int i = 0; i < 2 * HD; i++) {
         float &s = step(g, i); if (top[i] * s <= reach) continue;
         const float next = reach / ((i < HD ? 1.2f : 1.5f) * top[i]); change[i] = next / s;
-        if (!c.packed.on()) { c.before.push_back({first, i, s, std::vector<int8_t>(first)}); for (int n = 0; n < first; n++) c.before.back().numbers[n] = number(c, n, i); }
+        if (!c.packed.on()) { c.before.push_back({first, i, s, std::vector<int8_t>(first)}); for (int n = 0; n < first; n++) c.before.back().numbers[n] = number_of(c, n, i); }
         s = next; coarser.push_back(i);
     }
     if (c.packed.on()) {
@@ -184,15 +234,44 @@ static bool age(Cache &c, int first) {
         for (int u = 0; u < FAR / SLOTS; u++) pack(c.packed, p + (size_t)(first / SLOTS + u) * each, k + (size_t)u * SLOTS * HD, v + (size_t)u * SLOTS * HD, g);
         return coarser.size() > 0;
     }
+    if (c.halves.on) {
+        Halves &h = c.halves;
+        const int8_t *const none[2 * HD] = {};
+        std::vector<int8_t> bytes((size_t)FAR * 2 * HD);
+        for (int n = 0; n < FAR; n++) put8(&bytes[(size_t)(n / SLOTS) * UNIT], n % SLOTS, k + (size_t)n * HD, v + (size_t)n * HD, g);
+        h.tops.resize((size_t)(first / FAR + 1) * 2 * HD);
+        for (int i : coarser) for (int b = 0; b < first / FAR; b++) { uint8_t &x = h.tops[(size_t)b * 2 * HD + i]; x = (uint8_t)lrintf(x * change[i]); }
+        largest(bytes.data(), &h.tops[(size_t)(first / FAR) * 2 * HD]);
+        restep(c, first, first + FAR, change, none);
+        for (int u = 0; u < FAR / SLOTS; u++) halve(&bytes[(size_t)u * UNIT], (uint8_t *)c.units + (size_t)(first / SLOTS + u) * UNIT, h.steps);
+        h.slots = first + FAR;
+        return coarser.size() > 0;
+    }
     for (int i : coarser) for (int n = 0; n < first; n++) { int8_t &b = number(c, n, i); b = (int8_t)lrintf(b * change[i]); }
     for (int n = 0; n < FAR; n++) put8(c.units + (size_t)((first + n) / SLOTS) * UNIT, n % SLOTS, k + (size_t)n * HD, v + (size_t)n * HD, g);
     return coarser.size() > 0;
 }
 // The slots below `border` and the grid become what they were before anything after them was read, as far as c.before goes back.
 static inline void finer(Cache &c, int border) {
+    std::vector<Before> back;
     for (; c.before.size() && c.before.back().first >= border; c.before.pop_back()) {
-        const Before &b = c.before.back(); step(c.grid, b.i) = b.step; for (int n = 0; n < border; n++) number(c, n, b.i) = b.numbers[n];
+        Before &b = c.before.back();
+        step(c.grid, b.i) = b.step;
+        if (c.halves.on) back.push_back(std::move(b));
+        else for (int n = 0; n < border; n++) number(c, n, b.i) = b.numbers[n];
     }
+    if (!c.halves.on) return;
+    Halves &h = c.halves;
+    const float none[2 * HD] = {};
+    const int8_t *given[2 * HD] = {};
+    for (const Before &b : back) given[b.i] = b.numbers.data();                    // of several changes of a dimension the oldest one counts
+    if (back.size()) h.slots = std::min(h.slots, border), h.tops.resize((size_t)(border / FAR) * 2 * HD);
+    for (int i = 0; i < 2 * HD; i++) if (given[i]) for (int b = 0; b < border / FAR; b++) {
+        int top = 0;
+        for (int n = b * FAR; n < (b + 1) * FAR; n++) top = std::max(top, abs(given[i][n]));
+        h.tops[(size_t)b * 2 * HD + i] = (uint8_t)top;
+    }
+    restep(c, border, border, none, given);
 }
 static FAR_AI __m512 value16(const int8_t *unit, int slot, int i) { return _mm512_cvtepi32_ps(_mm512_srai_epi32(_mm512_sll_epi32(_mm512_loadu_si512(unit + value_place(slot & ~3, i)), _mm_cvtsi32_si128(24 - 8 * (slot % 4))), 24)); }     // times grid.v
 static FAR_AI __m512 power2(__m512 y) {                                           // 2^y, relative error below 8e-5
@@ -207,7 +286,8 @@ struct Work {                                                                   
     const int8_t *at[BLOCK], *soon[BLOCK]; int nq = 0, to_come = 0, asked = 0, rate = 1, each = UNIT / 64;     // units of this block and of the next one; lines of the next one, how many of them have been asked for, and how many at a time; lines of a unit as it is kept
     alignas(64) int8_t dec[BLOCK][UNIT];                                             // packed units: the block as bytes
 #if APPLE_UNIT
-    alignas(128) int8_t turned[MAX_Q / 64][HD][64]; uint32_t length[MAX_Q / 32][2];  // far_plain.h: the integers of 64 queries for a dimension side by side, the first 32 at the even places; the largest sum of squares of 32 queries for each half of the dimensions
+    alignas(128) int8_t turned[MAX_Q / 64][HD][64]; uint32_t length[MAX_Q / 32][2];  // far_apple.h: the integers of 64 queries for a dimension side by side, the first 32 at the even places; the largest sum of squares of 32 queries for each half of the dimensions
+    alignas(128) int32_t own[MAX_Q / 64][2][2][32][64];                               // and the sums that come from the matrix unit, beside those in acc: by_unit::own_sums()
 #endif
     Work() {                                                                      // 255 * 2^(-d / STEPS), rounded down after 1/32, 3/32, ... 31/32: some sums are whole numbers, so the powers must be exact
         const double part[STEPS] = {1, .870550563296124139, .757858283255198998, .659753955386447143, .574349177498517439};
@@ -241,8 +321,8 @@ static inline void queries(Work &W, const Grid &grid, const float *q, int nq) {
 }
 static FAR_AI void integers(const int8_t *q, const int8_t *k, int32_t (*x)[16][16]) {            // scores of 16 queries for the 64 slots of a unit: x[slot / 16][query][slot % 16]
     _tile_loadd(4, q, 64); _tile_loadd(6, q + 1024, 64); _tile_zero(0); _tile_zero(1); _tile_zero(2); _tile_zero(3);
-    _tile_loadd(5, k, 64); _tile_dpbssd(0, 4, 5); _tile_loadd(5, k + 2048, 64); _tile_dpbssd(1, 4, 5); _tile_loadd(5, k + 4096, 64); _tile_dpbssd(2, 4, 5); _tile_loadd(5, k + 6144, 64); _tile_dpbssd(3, 4, 5);
-    _tile_loadd(5, k + 1024, 64); _tile_dpbssd(0, 6, 5); _tile_loadd(5, k + 3072, 64); _tile_dpbssd(1, 6, 5); _tile_loadd(5, k + 5120, 64); _tile_dpbssd(2, 6, 5); _tile_loadd(5, k + 7168, 64); _tile_dpbssd(3, 6, 5);
+    _tile_loadd(5, k, 64); _tile_dpbssd(0, 4, 5); _tile_loadd(5, k + 2048, 64); _tile_dpbssd(1, 4, 5); _tile_loadd(5, k + 4096, 64); _tile_dpbssd(2, 4, 5); _tile_loadd(5, k + 6144, 64); _tile_dpbssd(3, 4, 5); TILE_FREE(4);
+    _tile_loadd(5, k + 1024, 64); _tile_dpbssd(0, 6, 5); _tile_loadd(5, k + 3072, 64); _tile_dpbssd(1, 6, 5); _tile_loadd(5, k + 5120, 64); _tile_dpbssd(2, 6, 5); _tile_loadd(5, k + 7168, 64); _tile_dpbssd(3, 6, 5); TILE_FREE(5); TILE_FREE(6);
     _tile_stored(0, x[0], 64); _tile_stored(1, x[1], 64); _tile_stored(2, x[2], 64); _tile_stored(3, x[3], 64); FAR_BAR;
 }
 // ---- the newest slots, in float: for the queries [from, to) those slots of unit `u` of the context that they see, bits of see[i % nodes]. Units in their
@@ -295,10 +375,10 @@ static FAR_AI void weigh(const int8_t (*x0)[64], const int8_t (*x1)[64], const i
 // The scores of a cell, 32 queries from 16 g on for unit u of a block, and where its weights go.
 struct Cell { const uint32_t *ref; uint8_t (*w)[64]; const uint8_t *table; int u, g; };
 // One step of scores(): 32 queries, two groups of 16 at q, against the 64 slots of k. A tile of keys serves both groups. The two products of a sum are four apart,
-// because a product must not wait for one of the three before it, and a sum is stored when its tile is needed again. A tile is loaded two or three products ahead of
-// its use, the first ones of the next cell (nk, nq) at the end of this one. Between the products the weights are made from the scores of the cell before the last one,
-// `two`: later than possible, so that none of these instructions waits for a score. P: the number of this cell modulo four. soon: lines to ask for on the way.
-template <int P, bool IS, bool HAD, bool OLD> static FAR_AI void cell(Work &W, Work &S, const int8_t *__restrict k, const int8_t *__restrict q, const int8_t *__restrict nk, const int8_t *__restrict nq, const Cell &two, const char *soon, int rate) {
+// because a product must not wait for one of the three before it, and a sum is stored when its tile is needed again. A tile is loaded just before its first product
+// and set free right after its last one (tiles.h says why). Between the products the weights are made from the scores of the cell before the last one, `two`: later
+// than possible, so that none of these instructions waits for a score. P: the number of this cell modulo four. soon: lines to ask for on the way.
+template <int P, bool IS, bool HAD, bool OLD> static FAR_AI void cell(Work &W, Work &S, const int8_t *__restrict k, const int8_t *__restrict q, const Cell &two, const char *soon, int rate) {
     const __m512i table = OLD ? _mm512_load_si512(two.table) : _mm512_setzero_si512(); __m512i bad = _mm512_setzero_si512(), none = _mm512_set1_epi8(FREE); keep(none);
     const uint32_t *const ref = two.ref; uint8_t (*const w)[64] = two.w;            // in registers: the barriers make the compiler read memory again
     const auto check = [&](int group) { const __mmask64 m = _mm512_test_epi8_mask(bad, _mm512_set1_epi8((char)0xc0)); if (__builtin_expect(!_kortestz_mask64_u8(m, m), 0)) { exact(W, S, _cvtmask64_u64(m), P ^ 2, two.u, two.g + group); FAR_BAR; } bad = _mm512_setzero_si512(); };
@@ -306,27 +386,27 @@ template <int P, bool IS, bool HAD, bool OLD> static FAR_AI void cell(Work &W, W
 #define FAR_ROW(r) weigh(FAR_X(r, 0), FAR_X(r, 1), FAR_X(r, 2), FAR_X(r, 3), ref + (r) / 16 * 16, w + (r) / 16 * 16, table, none, (r) % 16, bad)
 #define FAR_VEC(p) { if (OLD) FAR_ROW(2 * p), FAR_ROW(2 * p + 1); ask(soon, p, rate); FAR_BAR; }
 #define FAR_PUT(t, P, g, s) _tile_stored(t, place(W, (P) & 3, g, s), 64)
-    if (HAD) FAR_PUT(0, P + 3, 0, 2);
-    if (IS) { _tile_zero(0); _tile_dpbssd(0, 4, 6); } FAR_VEC(0)
-    if (HAD) FAR_PUT(1, P + 3, 1, 2);
-    if (IS) { _tile_zero(1); _tile_dpbssd(1, 5, 6); _tile_loadd(6, k + 1024, 64); } FAR_VEC(1)
-    if (HAD) FAR_PUT(2, P + 3, 0, 3);
-    if (IS) { _tile_zero(2); _tile_dpbssd(2, 4, 7); _tile_stream_loadd(4, q + 1024, 64); } FAR_VEC(2)
+    if (IS) { _tile_loadd(4, q, 64); _tile_loadd(6, k, 64); } if (HAD) FAR_PUT(0, P + 3, 0, 2);
+    _tile_zero(0); if (IS) _tile_dpbssd(0, 4, 6); FAR_VEC(0)
+    if (IS) _tile_loadd(5, q + 2048, 64); if (HAD) FAR_PUT(1, P + 3, 1, 2);
+    _tile_zero(1); if (IS) { _tile_dpbssd(1, 5, 6); TILE_FREE(6); } FAR_VEC(1)
+    if (IS) _tile_loadd(7, k + 2048, 64); if (HAD) FAR_PUT(2, P + 3, 0, 3);
+    _tile_zero(2); if (IS) { _tile_dpbssd(2, 4, 7); TILE_FREE(4); } FAR_VEC(2)
     if (HAD) FAR_PUT(3, P + 3, 1, 3);
-    if (IS) { _tile_zero(3); _tile_dpbssd(3, 5, 7); _tile_stream_loadd(5, q + 3072, 64); _tile_loadd(7, k + 3072, 64); } FAR_VEC(3)
-    if (IS) _tile_dpbssd(0, 4, 6); FAR_VEC(4)
-    if (IS) { _tile_dpbssd(1, 5, 6); _tile_loadd(6, k + 5120, 64); } FAR_VEC(5)
-    if (IS) _tile_dpbssd(2, 4, 7); FAR_VEC(6)
-    if (IS) { _tile_dpbssd(3, 5, 7); _tile_loadd(7, k + 7168, 64); } FAR_VEC(7)
+    _tile_zero(3); if (IS) { _tile_dpbssd(3, 5, 7); TILE_FREE(5); TILE_FREE(7); } FAR_VEC(3)
+    if (IS) { _tile_loadd(4, q + 1024, 64); _tile_loadd(6, k + 1024, 64); _tile_dpbssd(0, 4, 6); } FAR_VEC(4)
+    if (IS) { _tile_loadd(5, q + 3072, 64); _tile_dpbssd(1, 5, 6); TILE_FREE(6); } FAR_VEC(5)
+    if (IS) { _tile_loadd(7, k + 3072, 64); _tile_dpbssd(2, 4, 7); } FAR_VEC(6)
+    if (IS) { _tile_dpbssd(3, 5, 7); TILE_FREE(7); } FAR_VEC(7)
     if (OLD) check(0);
-    if (IS) { FAR_PUT(0, P, 0, 0); _tile_zero(0); _tile_dpbssd(0, 4, 6); } FAR_VEC(8)
-    if (IS) { FAR_PUT(1, P, 1, 0); _tile_zero(1); _tile_dpbssd(1, 5, 6); _tile_loadd(6, k + 4096, 64); } FAR_VEC(9)
-    if (IS) { FAR_PUT(2, P, 0, 1); _tile_zero(2); _tile_dpbssd(2, 4, 7); _tile_stream_loadd(4, q, 64); } FAR_VEC(10)
-    if (IS) { FAR_PUT(3, P, 1, 1); _tile_zero(3); _tile_dpbssd(3, 5, 7); _tile_stream_loadd(5, q + 2048, 64); _tile_loadd(7, k + 6144, 64); } FAR_VEC(11)
-    if (IS) _tile_dpbssd(0, 4, 6); FAR_VEC(12)
-    if (IS) { _tile_dpbssd(1, 5, 6); _tile_loadd(6, nk, 64); } FAR_VEC(13)
-    if (IS) { _tile_dpbssd(2, 4, 7); _tile_stream_loadd(4, nq, 64); } FAR_VEC(14)
-    if (IS) { _tile_dpbssd(3, 5, 7); _tile_stream_loadd(5, nq + 2048, 64); _tile_loadd(7, nk + 2048, 64); } FAR_VEC(15)
+    if (IS) { _tile_loadd(6, k + 5120, 64); FAR_PUT(0, P, 0, 0); _tile_zero(0); _tile_dpbssd(0, 4, 6); } FAR_VEC(8)
+    if (IS) { FAR_PUT(1, P, 1, 0); _tile_zero(1); _tile_dpbssd(1, 5, 6); TILE_FREE(6); } FAR_VEC(9)
+    if (IS) { _tile_loadd(7, k + 7168, 64); FAR_PUT(2, P, 0, 1); _tile_zero(2); _tile_dpbssd(2, 4, 7); TILE_FREE(4); } FAR_VEC(10)
+    if (IS) { FAR_PUT(3, P, 1, 1); _tile_zero(3); _tile_dpbssd(3, 5, 7); TILE_FREE(5); TILE_FREE(7); } FAR_VEC(11)
+    if (IS) { _tile_loadd(4, q, 64); _tile_loadd(6, k + 4096, 64); _tile_dpbssd(0, 4, 6); } FAR_VEC(12)
+    if (IS) { _tile_loadd(5, q + 2048, 64); _tile_dpbssd(1, 5, 6); TILE_FREE(6); } FAR_VEC(13)
+    if (IS) { _tile_loadd(7, k + 6144, 64); _tile_dpbssd(2, 4, 7); TILE_FREE(4); } FAR_VEC(14)
+    if (IS) { _tile_dpbssd(3, 5, 7); TILE_FREE(5); TILE_FREE(7); } FAR_VEC(15)
     if (OLD) check(1);
 #undef FAR_PUT
 #undef FAR_VEC
@@ -335,11 +415,11 @@ template <int P, bool IS, bool HAD, bool OLD> static FAR_AI void cell(Work &W, W
 }
 static inline void scores(Work &W, Work &S, int first, int groups, const int *phase) {      // the weights of a block: units outside, batches of 32 queries of S inside, groups [first, groups) of 16
     const int from = first / 2, to = groups / 2, cells = BLOCK * (to - from), rate = W.rate; Cell made[3] = {}; int u = 0, b = from; if (!cells) return;
-    const int8_t *k = W.at[0], *q = S.q8 + (size_t)b * 4096, *nk = k, *nq = q; _tile_stream_loadd(4, q, 64); _tile_stream_loadd(5, q + 2048, 64); _tile_loadd(6, k, 64); _tile_loadd(7, k + 2048, 64);
+    const int8_t *k = 0, *q = 0;
     for (int c = 0; c < cells + 2; c++) {
         const Cell &two = made[(c + 1) % 3]; const char *soon = W.lines(16);
-        if (c < cells) { k = nk, q = nq, made[c % 3] = {S.ref + 32 * b, W.w[b][u], W.table[phase[u] & 15], u, 2 * b}; if (++b == to) b = from, u++; if (u < BLOCK) nk = W.at[u], nq = S.q8 + (size_t)b * 4096; }
-#define FAR_CELL(...) cell<__VA_ARGS__>(W, S, k, q, nk, nq, two, soon, rate)
+        if (c < cells) { k = W.at[u], q = S.q8 + (size_t)b * 4096, made[c % 3] = {S.ref + 32 * b, W.w[b][u], W.table[phase[u] & 15], u, 2 * b}; if (++b == to) b = from, u++; }
+#define FAR_CELL(...) cell<__VA_ARGS__>(W, S, k, q, two, soon, rate)
         if (c >= 2 && c < cells) { if (c & 2) { if (c & 1) FAR_CELL(3, true, true, true); else FAR_CELL(2, true, true, true); } else if (c & 1) FAR_CELL(1, true, true, true); else FAR_CELL(0, true, true, true); }
         else if (c == 0) FAR_CELL(0, true, false, false); else if (c == 1) FAR_CELL(1, true, true, false); else if (c == cells) FAR_CELL(0, false, true, true); else FAR_CELL(1, false, false, true);      // the number of cells is a multiple of eight
 #undef FAR_CELL
@@ -349,16 +429,15 @@ static inline void values(Work &W, Work &S, int first, int batches) {           
     // The values of a block pass by for every batch: they come from the second-level cache with loads that leave no copy in the first, which has room for the
     // weights of a batch and for the sums. The sums of the next step are asked for ahead.
     const __m512i ones = _mm512_set1_epi8(1); const int rate = W.rate;
-    if (first < batches) { const uint8_t *w = W.w[first][0][0]; const int8_t *v = W.at[0] + HALF; _tile_loadd(4, w, 64); _tile_loadd(5, w + 1024, 64); _tile_stream_loadd(6, v, 64); _tile_stream_loadd(7, v + 1024, 64); }
     for (int b = first; b < batches; b++) for (int d = 0; d < 4; d++) {             // 32 queries, 32 dimensions; the weights of 8 of the queries
         int32_t *a = S.acc + (size_t)b * 4096 + d * 1024; __m512i s[8]; int32_t (*n)[16] = S.n + 32 * b + 8 * d; const char *next = (const char *)(a + 1024), *soon_ = 0;
         _tile_loadd(0, a, 64); _tile_loadd(1, a + 256, 64); _tile_loadd(2, a + 512, 64); _tile_loadd(3, a + 768, 64);
         for (int i = 0; i < 8; i++) s[i] = _mm512_load_si512(n[i]);
         for (int u = 0; u < BLOCK; u++) {
-            
             const char *soon = u & 3 ? soon_ + 256 * (u & 3) : (soon_ = W.lines(16)); const auto ahead = [&](int k) { FAR_BAR; for (int i = 0; i < 2; i++) _mm_prefetch(next + (8 * u + 2 * k + i) * 64, _MM_HINT_ET0); ask(soon, k, rate); FAR_BAR; };
-            const bool last = u == BLOCK - 1; const int nd = last ? (d + 1) % 4 : d, nb = last && !nd && b + 1 < batches ? b + 1 : b; const int8_t *nv = W.at[last ? 0 : u + 1] + HALF + nd * 2048; const uint8_t *nw = W.w[nb][last ? 0 : u + 1][0];
-            _tile_dpbusd(0, 4, 6); ahead(0); _tile_dpbusd(2, 5, 6); _tile_stream_loadd(6, nv, 64); ahead(1); _tile_dpbusd(1, 4, 7); _tile_loadd(4, nw, 64); ahead(2); _tile_dpbusd(3, 5, 7); _tile_loadd(5, nw + 1024, 64); _tile_stream_loadd(7, nv + 1024, 64); ahead(3);
+            const int8_t *const v = W.at[u] + HALF + d * 2048; const uint8_t *const w = W.w[b][u][0];
+            _tile_loadd(4, w, 64); _tile_stream_loadd(6, v, 64); _tile_dpbusd(0, 4, 6); ahead(0); _tile_loadd(5, w + 1024, 64); _tile_dpbusd(2, 5, 6); TILE_FREE(6); ahead(1);
+            _tile_stream_loadd(7, v + 1024, 64); _tile_dpbusd(1, 4, 7); TILE_FREE(4); ahead(2); _tile_dpbusd(3, 5, 7); TILE_FREE(5); TILE_FREE(7); ahead(3);
             for (int i = 0; i < 8; i++) s[i] = _mm512_dpbusd_epi32(s[i], _mm512_load_si512(W.w[b][u][8 * d + i]), ones);
         }
         for (int i = 0; i < 8; i++) _mm512_store_si512(n[i], s[i]);
@@ -366,15 +445,21 @@ static inline void values(Work &W, Work &S, int first, int batches) {           
     }
 }
 // A new reference for query i: 1/64 of the total as far as it can be told, but no more than the largest weight seen. far: the sum so far of the weights of
-// older slots; more: slots still to come for each one in it.
+// older slots; more: slots still to come for each one in it. std::fma: rounded once, whatever the compiler would choose, for the graphics processor's kernel must do the same.
 static inline void refer(Work &W, int i, float far, float more) {
-    const float level = std::max(-40.f, std::min(std::min(same::log2(W.near[i] + far * std::max(1.f, .5f * (1 + more))) - 6, W.best[i]), 32767 / W.octave[i] - (float)FREE / STEPS)); const int ref = (int)lrintf((level + (float)FREE / STEPS) * W.octave[i]);
+    const float level = std::max(-40.f, std::min(std::min(same::log2(std::fma(far, std::max(1.f, .5f * (1 + more)), W.near[i])) - 6, W.best[i]), 32767 / W.octave[i] - (float)FREE / STEPS)); const int ref = (int)lrintf((level + (float)FREE / STEPS) * W.octave[i]);
     W.ref[i] = (uint32_t)ref << 16 | (uint32_t)(ref & 0xffff); W.one[i] = same::exp2(ref / W.octave[i] - (float)FREE / STEPS) / (255 * 1.0008f);          // 1.0008: mean of 2^x over a step
 }
+#if APPLE_UNIT
+namespace plain { namespace by_unit { static void gather(Work &S, int i); }}
+#endif
 static inline void flush(Work &W, int i) {                                         // the integer sums of query i go to its float sums
+#if APPLE_UNIT
+    if (apple::there()) plain::by_unit::gather(W, i);
+#endif
     const __m512 one = _mm512_set1_ps(W.one[i]); float *s = W.sum[i];
     for (int d = 0; d < HD; d += 16) { int32_t *x = W.acc + sum_place(i, d); float *y = s + d; _mm512_store_ps(y, _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_load_si512(x)), one, _mm512_load_ps(y))); _mm512_store_si512(x, _mm512_setzero_si512()); }
-    W.total[i] += (float)_mm512_reduce_add_epi32(_mm512_load_si512(W.n[i])) * W.one[i]; _mm512_store_si512(W.n[i], _mm512_setzero_si512()); W.exceptions += W.over[i]; W.over[i] = 0;
+    W.total[i] = std::fma((float)_mm512_reduce_add_epi32(_mm512_load_si512(W.n[i])), W.one[i], W.total[i]); _mm512_store_si512(W.n[i], _mm512_setzero_si512()); W.exceptions += W.over[i]; W.over[i] = 0;
 }
 #ifndef __AMX_TILE__
 }
@@ -399,6 +484,10 @@ template <int T, class Share = far_::Share> struct Help {
         if (yes) { slot[h].share = m; slot[h].share.from = m.to -= 32 * k; }
         me.ask.store(NOBODY, std::memory_order_relaxed); slot[h].answer.store(yes ? 1 : 2, std::memory_order_release);
     }
+    bool wanted(int t, const Share &m, float pace) {                               // the same without giving: does another thread ask this one? Then between() answers it
+        Slot &me = slot[t]; const int n = (m.to - m.from) / 32; me.left.store(n > 1 ? n * (m.blocks - m.block) : 0, std::memory_order_relaxed); me.pace.store(pace, std::memory_order_relaxed);
+        return me.ask.load(std::memory_order_relaxed) >= 0;
+    }
     void close(int t) { const int h = slot[t].ask.exchange(CLOSED, std::memory_order_acq_rel); if (h >= 0) slot[h].answer.store(2, std::memory_order_release); }
     bool take(int t, Share &m) {                                                   // thread t has nothing left: a part of another one's work, if there is enough
         for (;;) {
@@ -421,6 +510,9 @@ static inline void fetch(Work &W, const Share &m, int b, int *phase) {
 // Work on units [first, first + units) of the context at `base`, all of them visible to every query. units is a multiple of BLOCK.
 static Share begin(Work &W, const int8_t *base, int first, int units, const Packed *packed = 0) {
     const int nq = W.nq, groups = (nq + 31) / 32 * 2; const Share m = {&W, base, first, units / BLOCK, 0, 1, 0, 16 * groups, packed}; if (!m.blocks) return m;
+#if APPLE_UNIT
+    memset(W.own, 0, (size_t)(groups + 3) / 4 * sizeof W.own[0]);
+#endif
     memset(W.acc, 0, (size_t)groups * 16 * HD * 4); memset(W.n, 0, (size_t)groups * 16 * 64); memset(W.over, 0, (size_t)groups * 16 * 4); memset(W.ref, 0x7f, (size_t)groups * 16 * 4);      // the queries that fill up the last group: no slot gets a weight, or every one of them would go to exact()
     fetch(W, m, 0, 0);                                                               // a first idea of totals and largest weights from the first block, which is counted later like all others
     for (int g = 0; 16 * g < nq; g++) {
@@ -429,6 +521,20 @@ static Share begin(Work &W, const int8_t *base, int first, int units, const Pack
         for (int i = 16 * g; i < std::min(nq, 16 * g + 16); i++) W.best[i] = _mm512_reduce_max_ps(m[i % 16]), refer(W, i, _mm512_reduce_add_ps(s[i % 16]), units / BLOCK - 1);
     }
     return m;
+}
+// The same work from block `block` on, by a thread with other memory: W becomes what `before` was after the blocks that lie before it. begin(), which is only the start, was given the same.
+static Share go_on(Work &W, const Work &before, int nq, const int8_t *base, int first, int units, int block, const Packed *packed = 0) {
+    const size_t n = (size_t)(nq + 31) / 32 * 32;
+    memcpy(W.q8, before.q8, n * HD), memcpy(W.qf, before.qf, n * sizeof W.qf[0]), memcpy(W.sum, before.sum, n * sizeof W.sum[0]), memcpy(W.acc, before.acc, n * HD * sizeof W.acc[0]), memcpy(W.n, before.n, n * sizeof W.n[0]);
+    memcpy(W.ref, before.ref, n * 4), memcpy(W.factor, before.factor, n * 4), memcpy(W.total, before.total, n * 4), memcpy(W.near, before.near, n * 4), memcpy(W.best, before.best, n * 4);
+    memcpy(W.one, before.one, n * 4), memcpy(W.octave, before.octave, n * 4), memcpy(W.over, before.over, n * 4);
+#if APPLE_UNIT
+    memcpy(W.turned, before.turned, (n + 63) / 64 * sizeof W.turned[0]), memcpy(W.length, before.length, n / 32 * sizeof W.length[0]), memcpy(W.own, before.own, (n + 63) / 64 * sizeof W.own[0]);
+#endif
+    W.nq = nq, W.exceptions = before.exceptions;
+    int next = 1;
+    while (next <= block) next += std::min(next, 64);                              // as run() counts it
+    return {&W, base, first, units / BLOCK, block, next, 0, (int)n, packed};
 }
 template <class H> static void run(Work &W, Share &m, H &&between) {                // W: memory of this thread. between(m, pace) after every block may take queries away from m
     Work &S = *m.of; int phase[BLOCK]; long done = 0; const uint64_t t0 = __rdtsc();
@@ -454,3 +560,4 @@ static inline void finish(const Grid &grid, const Work *const *part, int parts, 
     }
 }
 }
+#include "sample.h"

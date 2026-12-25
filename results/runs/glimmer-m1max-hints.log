@@ -1,0 +1,39 @@
+On an M1 Max with 8 threads, 25 December 2026, beside other programs. bench/machine.cpp, whose model of four layers is made of random numbers, and the tests of the kernels.
+
+making the model
+8 threads, checksum fd83d7297a3709ed, step by step 9589 32bc f15d 7d49 81e3 09ed
+the parts of the weights: before the attention, after it, gate and up, down
+reading, 96 tokens a pass, after 4032 tokens: 154.6 ms (weights 124.5 = 16.7 + 6.8 + 74.1 + 26.8, attention 27.5, rest 2.5); 52 layers 2022 ms, at best 1921, 47 tokens a second; 93% of the time on a core, 2.63 GHz, 2.4 instructions a cycle, 90% of the cycles on fast cores, 15 W
+ 1 positions a pass: 16.5 ms (weights 9.0 = 1.1 + 0.5 + 4.9 + 2.5, attention 1.4, output matrix 5.9, rest 0.1); 52 layers 142 ms, at best 129; 97% of the time on a core, 2.91 GHz, 2.2 instructions a cycle, 93% of the cycles on fast cores, 19 W
+ 4 positions a pass: 18.7 ms (weights 10.2 = 1.2 + 0.7 + 5.4 + 2.9, attention 1.9, output matrix 6.4, rest 0.2); 52 layers 166 ms, at best 138; 97% of the time on a core, 2.91 GHz, 4.3 instructions a cycle, 93% of the cycles on fast cores, 27 W
+ 8 positions a pass: 34.8 ms (weights 19.1 = 2.4 + 1.2 + 10.0 + 5.5, attention 3.3, output matrix 12.0, rest 0.3); 52 layers 306 ms, at best 279; 95% of the time on a core, 2.83 GHz, 4.3 instructions a cycle, 86% of the cycles on fast cores, 25 W
+16 positions a pass: 62.5 ms (weights 34.4 = 4.4 + 2.2 + 18.0 + 9.8, attention 5.9, output matrix 21.5, rest 0.6); 52 layers 552 ms, at best 445; 87% of the time on a core, 2.83 GHz, 4.4 instructions a cycle, 90% of the cycles on fast cores, 24 W
+32 positions a pass: 94.8 ms (weights 48.6 = 6.6 + 2.5 + 28.9 + 10.3, attention 10.0, output matrix 35.3, rest 0.8); 52 layers 808 ms, at best 720; 98% of the time on a core, 2.64 GHz, 2.4 instructions a cycle, 93% of the cycles on fast cores, 16 W
+ 4 positions a pass, weights by the matrix unit: 60.7 ms (weights 34.8 = 4.8 + 1.9 + 19.4 + 8.7, attention 1.9, output matrix 23.8, rest 0.2); 52 layers 504 ms, at best 486; 97% of the time on a core, 2.63 GHz, 1.7 instructions a cycle, 92% of the cycles on fast cores, 12 W
+ 8 positions a pass, weights by the matrix unit: 66.2 ms (weights 36.9 = 5.1 + 2.0 + 20.9 + 8.9, attention 3.0, output matrix 26.0, rest 0.3); 52 layers 549 ms, at best 528; 92% of the time on a core, 2.64 GHz, 1.8 instructions a cycle, 94% of the cycles on fast cores, 12 W
+16 positions a pass, weights by the matrix unit: 76.8 ms (weights 41.3 = 5.7 + 2.1 + 24.3 + 9.4, attention 5.2, output matrix 29.7, rest 0.5); 52 layers 643 ms, at best 603; 95% of the time on a core, 2.64 GHz, 2.0 instructions a cycle, 94% of the cycles on fast cores, 14 W
+4 positions a pass, all of the four layers in ms, middle and best: with barriers 20.5 and 16.3, in stages 18.8 and 16.2
+asking for weights in 3 ways, the same results, one pass after the other; 52 layers, ms: middle and best of 60 passes, and in how many of 10 rounds the middle was below the first way's
+positions a pass                                1                    4                    8                   16
+8 blocks ahead                  138.1   127.6  0    167.3   140.8  0    281.8   228.7  0    467.1   427.6  0
+and again 1 ahead, pages        139.4   130.1  2    167.1   141.2  6    279.8   229.6  6    484.4   429.3  4
+and pages                       139.3   129.0  6    167.4   139.1  4    280.3   233.9  5    473.8   422.9  3
+making the model
+8 threads, checksum 63a620752822edc3, step by step 0799 7cfc b0fe 695e cb8d edc3
+the parts of the weights: before the attention, after it, gate and up, down
+reading, 96 tokens a pass, after 4032 tokens: 158.5 ms (weights 127.6 = 17.1 + 6.7 + 73.7 + 31.0, attention 27.8, rest 3.0); 52 layers 2058 ms, at best 1994, 47 tokens a second; 97% of the time on a core, 2.60 GHz, 2.8 instructions a cycle, 85% of the cycles on fast cores, 16 W
+ 1 positions a pass: 14.4 ms (weights 8.1 = 1.0 + 0.5 + 4.3 + 2.3, attention 1.1, output matrix 5.1, rest 0.1); 52 layers 125 ms, at best 113; 96% of the time on a core, 2.96 GHz, 3.1 instructions a cycle, 97% of the cycles on fast cores, 27 W
+ 4 positions a pass: 22.4 ms (weights 12.4 = 1.6 + 0.6 + 7.0 + 3.1, attention 1.6, output matrix 8.1, rest 0.2); 52 layers 193 ms, at best 173; 95% of the time on a core, 2.89 GHz, 4.0 instructions a cycle, 97% of the cycles on fast cores, 28 W
+ 8 positions a pass: 33.4 ms (weights 18.3 = 2.4 + 1.0 + 10.2 + 4.7, attention 2.5, output matrix 12.4, rest 0.3); 52 layers 289 ms, at best 265; 96% of the time on a core, 2.84 GHz, 4.7 instructions a cycle, 99% of the cycles on fast cores, 31 W
+16 positions a pass: 58.4 ms (weights 31.7 = 4.0 + 1.9 + 17.6 + 8.5, attention 4.5, output matrix 21.6, rest 0.5); 52 layers 498 ms, at best 451; 97% of the time on a core, 2.87 GHz, 4.7 instructions a cycle, 96% of the cycles on fast cores, 31 W
+32 positions a pass: 100.6 ms (weights 47.8 = 6.2 + 2.4 + 28.0 + 11.1, attention 7.6, output matrix 44.3, rest 0.8); 52 layers 778 ms, at best 749; 97% of the time on a core, 2.78 GHz, 3.6 instructions a cycle, 99% of the cycles on fast cores, 25 W
+ 4 positions a pass, weights by the matrix unit: 38.9 ms (weights 24.9 = 3.1 + 1.9 + 12.6 + 7.2, attention 1.6, output matrix 12.2, rest 0.2); 52 layers 359 ms, at best 331; 98% of the time on a core, 2.71 GHz, 2.8 instructions a cycle, 96% of the cycles on fast cores, 19 W
+ 8 positions a pass, weights by the matrix unit: 49.9 ms (weights 29.9 = 3.6 + 2.0 + 16.4 + 7.8, attention 2.7, output matrix 17.1, rest 0.3); 52 layers 443 ms, at best 424; 97% of the time on a core, 2.73 GHz, 3.1 instructions a cycle, 97% of the cycles on fast cores, 20 W
+16 positions a pass, weights by the matrix unit: 64.2 ms (weights 35.5 = 4.7 + 2.1 + 20.0 + 8.8, attention 4.6, output matrix 23.6, rest 0.5); 52 layers 551 ms, at best 516; 97% of the time on a core, 2.75 GHz, 3.4 instructions a cycle, 97% of the cycles on fast cores, 22 W
+4 positions a pass, all of the four layers in ms, middle and best: with barriers 24.2 and 20.2, in stages 22.1 and 19.8
+reading, all of the four layers in ms, middle and best: weights from tables by the cores alone 210.8 and 199.4, by the matrix unit too 165.5 and 159.1
+asking for weights in 3 ways, the same results, one pass after the other; 52 layers, ms: middle and best of 60 passes, and in how many of 10 rounds the middle was below the first way's
+positions a pass                                1                    4                    8                   16
+8 blocks ahead                  133.0   116.7  0    188.5   167.6  0    291.5   267.8  0    527.0   447.0  0
+and again 1 ahead, pages        136.0   114.7  5    194.8   166.4  3    295.3   263.7  3    528.0   452.0  3
+and pages                       132.3   113.0  8    191.4   168.3  4    305.3   268.8  2    526.0   448.3  4

@@ -1,79 +1,114 @@
-// BOOK times 33 to 96 positions: bit for bit the numbers of sweep_rows, sooner. Included by sweep.h.
+// Weights whose values come from tables (BOOK, TRELLIS4, TRELLIS3) times 33 to 96 positions: bit for bit the numbers of sweep_rows, sooner. Included by sweep.h.
 //
 // A double block is unpacked once, to bytes in the first-level cache, and all pairs of position tiles go over it there with 16 tile products each.
 // So only the activations come from the second-level cache, 8 lines a product. TILELOADDT1 reads them without leaving a copy in the first level, where they
 // would push out the weights and the sums: with plain loads or prefetches a product takes 58 ticks instead of 34. Beside the products run, in small portions,
-//      the conversion of the sums of the pair before, two positions a product, from the eighth product after their stores on: sooner it would wait for them,
+//      the conversion of the sums of the pair before, two positions a product, from the tenth product after their stores on: sooner it would wait for them,
 //      the unpacking of the next double block, and the prefetches for the one after that.
-// The scales stay in registers. The tile loads and the conversion need nearly all 512-bit loads that a core can do, and this saves four of them a product.
+// A tile product leaves a core 16 cycles, and in those everything else has to fit: one 512-bit store, one table lookup and one conversion or multiplication a cycle. So every
+// place is known when this is compiled, and pointers, tables and scales stay in registers.
 //
-// Ticks of 2.1 GHz a tile product with 96 positions, median, core quiet / shared with somebody: 34 / 75, sweep_rows 58 / 99. 64 positions: 37 / 80.
-// With 32 positions sweep_rows is faster, and more than 96 bring nothing.
+// The activations stay in the second-level cache only if there are few enough. So a wide matrix is done in stretches of about SOME groups of inputs: all strips of a set over
+// the first stretch, then over the next one, while their running sums wait. A group's place in the order of the sums stays what it was.
+//
+// Nanoseconds a double block, TRELLIS3, 96 positions, four threads, weights from memory: 583, of which the tile instructions alone need 403. The version before, with the same steps
+// in loops: 713. A matrix of 78 groups: another 8% less by the stretches. With 32 positions sweep_rows is faster, and more than 96 bring nothing.
 #pragma once
+#include <utility>
 
 namespace wide {
-enum { UNPACKED = 8192, LINES = streams(BOOK) * stream_bytes(BOOK) / 64 };        // of a double block: bytes when unpacked, lines in memory
+enum { UNPACKED = 8192, SOME = 26 };                                              // bytes of a double block when unpacked; groups of inputs in a stretch, about
+constexpr int lines(int code) { return streams(code) * stream_bytes(code) / 64; } // of a double block in memory
+template <int N> using Number = std::integral_constant<int, N>;
+template <class F, int... I> AI void each_(F &&f, std::integer_sequence<int, I...>) { (f(Number<I>()), ...); }
+template <int N, class F> AI void each(F &&f) { each_(f, std::make_integer_sequence<int, N>()); }                                       // f(0) .. f(N - 1), the numbers known to the compiler
 
-// Part i of 16 of the double block at q: four rows of a quarter, to [quarter][outputs n + 16, outputs n][row][64].
-AI void unpack(const uint8_t *q, size_t gap, int i, __m512i values0, __m512i values1, int8_t *to) {
-    const int j = i % 4; q += 64 * (i / 4); to += 2048 * (i / 4) + 256 * j;
-    const __m512i z0 = _mm512_load_si512(q + 3 * j * gap), z1 = _mm512_load_si512(q + (3 * j + 1) * gap), z2 = _mm512_load_si512(q + (3 * j + 2) * gap);
-    const __m512i z3 = _mm512_ternarylogic_epi64(_mm512_ternarylogic_epi64(_mm512_srli_epi64(z0, 6), _mm512_srli_epi64(z1, 4), _mm512_set1_epi8(12), 0xD8), _mm512_srli_epi64(z2, 2), _mm512_set1_epi8(48), 0xD8), z[4] = {z0, z1, z2, z3};      // the index of row 3 is in the top bits of the others
-    for (int r = 0; r < 4; r++) _mm512_store_si512(to + 64 * r, _mm512_permutexvar_epi8(z[r], values1)), _mm512_store_si512(to + 1024 + 64 * r, _mm512_permutexvar_epi8(z[r], values0));
+// Part I of 16 of a double block: four rows of a quarter, to [quarter][outputs n + 16, outputs n][row][64]. The parts of a trellis code have to come in their order.
+// p: where the part starts in the first of its streams in memory, the others lie `gap` further on each.
+template <int CODE, int I> AI void unpack(const uint8_t *p, size_t gap, const __m512i (&t)[4], Before &before, int8_t *to) {
+    if (I == 0 && trellis(CODE)) before = {_mm512_setzero_si512(), _mm512_setzero_si512()};
+    const auto row = [&](int r, __m512i x) __attribute__((always_inline)) {
+        __m512i l, h; if constexpr (trellis(CODE)) next_row<CODE>(x, t, before, l, h); else l = _mm512_permutexvar_epi8(x, t[0]), h = _mm512_permutexvar_epi8(x, t[1]);
+        int8_t *const o = to + 2048 * (I / 4) + 256 * (I % 4) + 64 * r; _mm512_store_si512(o, h); _mm512_store_si512(o + 1024, l);
+    };
+    const __m512i z0 = _mm512_load_si512(p), z1 = _mm512_load_si512(p + gap), z2 = _mm512_load_si512(p + 2 * gap); row(0, z0), row(1, z1), row(2, z2);
+    if (CODE == TRELLIS4) { row(3, _mm512_load_si512(p + 3 * gap)); return; }
+    row(3, _mm512_ternarylogic_epi64(_mm512_ternarylogic_epi64(_mm512_srli_epi64(z0, 6), _mm512_srli_epi64(z1, 4), _mm512_set1_epi8(12), 0xD8), _mm512_srli_epi64(z2, 2), _mm512_set1_epi8(48), 0xD8));      // the index of row 3 is in the top bits of the others
 }
-
-// What one pair of position tiles has got from one double block, and where it goes.
-struct Sums { const uint8_t *record = 0; const int32_t *s = 0; const float *f = 0; float *y = 0; };
-// Position r of the pair: s times the scales of outputs and position onto the running sums y[r][32].
-AI void add(const Sums &x, __m512 d0, __m512 d1, int r) {
-    const int32_t *const s = x.s + r / 16 * 512 + r % 16 * 16; float *const y = x.y + 32 * r; const __m512 a = _mm512_set1_ps(x.f[r]);
-    const auto sum = [&](const int32_t *p) __attribute__((always_inline)) { const __m512 v = _mm512_cvtepi32_ps(_mm512_load_si512(p)); return SIGNED ? v : _mm512_fmadd_ps(_mm512_set1_ps(-ZERO), _mm512_set1_ps(x.f[32 + r]), v); };
+// Position R of a pair of position tiles: its sums s times the scales of outputs and position onto the running sums y[R][32].
+template <int CODE, int R> AI void add(const int32_t *s, const float *f, float *y, __m512 d0, __m512 d1) {
+    const __m512 a = _mm512_set1_ps(f[R]); s += R / 16 * 512 + R % 16 * 16, y += 32 * R;
+    const auto sum = [&](const int32_t *p) __attribute__((always_inline)) { const __m512 v = _mm512_cvtepi32_ps(_mm512_load_si512(p)); return SIGNED ? v : _mm512_fmadd_ps(_mm512_set1_ps(-zero_of(CODE)), _mm512_set1_ps(f[32 + R]), v); };
     _mm512_store_ps(y, _mm512_fmadd_ps(sum(s + 256), _mm512_mul_ps(d0, a), _mm512_load_ps(y))); _mm512_store_ps(y + 16, _mm512_fmadd_ps(sum(s), _mm512_mul_ps(d1, a), _mm512_load_ps(y + 16)));
 }
 
-// The arguments are those of sweep(). Strips two by two, each pair through all groups; the running sums of a pair of strips stay in the first-level cache.
-template <int PAIRS> __attribute__((noinline)) static void rows(const uint8_t *, const Weights &w, long first, long strips, const Acts &A, int M, float *y, long ldy) {
-    constexpr int DEEP = SET / 2, LATER = 8; const size_t step_ = block_step(BOOK, w);
-    alignas(4096) int8_t unpacked[2][UNPACKED]; alignas(4096) int32_t sums[2][4][256]; alignas(4096) float total[PAIRS][32][32];
-    const int kb = A.groups, pitch = A.pitch ? A.pitch : kb, pairs = (int)strips / 2, blocks = pairs * kb; const size_t gap = w.gap; const uint8_t *const q = w.q + (size_t)first / 2 * kb * step_, *record = w.side + w.at[first / SET];
-    const __m512i values0 = _mm512_load_si512(BOOK_VALUES.of), values1 = _mm512_load_si512(BOOK_VALUES.of + 64);
-    std::vector<const uint8_t *> records(DEEP * kb); int turn = 0, half = 0;
-    const auto place = [&](int i) { const int d = i / kb, set = d / DEEP * DEEP, deep = std::min(pairs - set, (int)DEEP); return q + (size_t)(set * kb + i % kb * deep + d - set) * step_; };        // of double block i in the order of this function
+// The arguments are those of sweep().
+template <int CODE, int PAIRS> __attribute__((noinline)) static void rows(const uint8_t *, const Weights &w, long first, long strips, const Acts &A, int M, float *y, long ldy) {
+    constexpr int DEEP = SET / 2, LATER = 10, LINES = lines(CODE), STREAMS = streams(CODE), ROWS = CODE == TRELLIS4 ? 4 : 3; const size_t step = block_step(CODE, w), gap = w.gap;      // ROWS: streams of a part
+    alignas(4096) int8_t unpacked[2][UNPACKED]; alignas(4096) int32_t sums[2][4][256]; alignas(4096) float totals[DEEP][PAIRS][32][32];
+    const int kb = A.groups, pairs = (int)strips / 2, cuts = std::max(1, (kb + SOME / 2) / SOME); if (pairs * kb <= 0) return;
+    const size_t next_pair = (size_t)(A.pitch ? A.pitch : kb) * 8192, next_scales = next_pair / 128;      // from one pair of position tiles to the next: bytes of activations, floats of their scales
+    const uint8_t *const q = w.q + (size_t)first / 2 * kb * step, *record = w.side + w.at[first / SET];
+    const uint8_t *const values = VALUES<CODE>.of; const __m512i t[4] = {_mm512_load_si512(values), _mm512_load_si512(values + 64), _mm512_load_si512(values + 128), _mm512_load_si512(values + 192)}; Before above;
+    std::vector<const uint8_t *> records(DEEP * kb);
+    // The double blocks in the order of this function: group by group through a stretch, for one pair of strips of a set after the other, then the next stretch.
+    struct Spot { int set, cut, d, b; } at = {0, 0, 0, 0};
+    const auto start = [&](int cut) { return kb * cut / cuts; };
+    const auto deep_of = [&](int set) { return std::min(pairs - set, (int)DEEP); };
+    const auto after = [&](Spot x) { if (++x.b < start(x.cut + 1)) return x; if (++x.d == deep_of(x.set)) { x.d = 0; if (++x.cut == cuts) x.cut = 0, x.set += DEEP; } x.b = start(x.cut); return x; };
+    const auto place = [&](const Spot &x, const uint8_t *otherwise) { return x.set < pairs ? q + (size_t)(x.set * kb + x.b * deep_of(x.set) + x.d) * step : otherwise; };
 
+    int8_t *W = unpacked[0], *next = unpacked[1]; int32_t *now = sums[0][0], *other = sums[1][0]; __m512 d0 = _mm512_setzero_ps(), d1 = d0;
     tile_zero<4>(); tile_zero<5>(); tile_zero<6>(); tile_zero<7>();
-    for (int k = 0; k < 16 && blocks; k++) unpack(q, gap, k, values0, values1, unpacked[0]);
-    for (int i = 0; i < blocks; ) {
-        const int d = i / kb % DEEP, deep = std::min(pairs - (i / kb - d), (int)DEEP);
-        if (d == 0) for (int b = 0; b < kb; b++) for (int e = 0; e < deep; e++) records[e * kb + b] = record, record += side_bytes(BOOK, record);      // they lie in the order of the file: group by group
-        memset(total, 0, sizeof total); Sums before, last; __m512 d0 = _mm512_setzero_ps(), d1 = d0;
-        const auto scales = [&](const Sums &x) __attribute__((always_inline)) { if (x.record) { const Side m = side_record<BOOK>(x.record); d0 = m.d0; d1 = m.d1; } };
-        for (int b = 0; b < kb; b++, i++, turn ^= 1) {
-            const int8_t *const W = unpacked[turn]; int8_t *const next = unpacked[turn ^ 1]; const uint8_t *const coming = i + 1 < blocks ? place(i + 1) : 0, *const later = i + 2 < blocks ? place(i + 2) : 0; int line = 0;
-            const uint8_t *const *const r = &records[d * kb + b]; if (b + 4 < kb) _mm_prefetch((const char *)r[4], _MM_HINT_T0), _mm_prefetch((const char *)r[4] + 64, _MM_HINT_T0);
-            for (int u = 0; u < PAIRS; u++) {
-                const size_t tile = ((size_t)u * pitch + b) * 2; const int8_t *const a = A.q + 4096 * tile; int32_t *const s = sums[half][0];
-                four([&](auto quarter) __attribute__((always_inline)) { four([&](auto product) __attribute__((always_inline)) {
-                    constexpr int Q = decltype(quarter)::value, K = decltype(product)::value, J = 4 * Q + K;
-                    // Tiles: 0, 1 the weights of outputs n + 16 and n; 2, 3 the activations of the pair, loaded two products ahead; 4 .. 7 the sums.
-                    if (K == 0) { if (Q == 0) tile_stream<2>(a), tile_load<0>(W, 64); tile_load<1>(W + 2048 * Q + 1024, 64); tile_stream<3>(a + 4096 + 1024 * Q); }
-                    if (K == 2 && Q < 3) tile_stream<2>(a + 1024 * (Q + 1));
-                    if (Q == 0) { if (last.record) tile_out<4 + K>(s + 256 * K); else tile_zero<4 + K>(); }                                 // the sums of the pair before
-                    tile_times<BOOK, 4 + K, 2 + K / 2, K % 2>();
-                    if (K == 2 && Q < 3) tile_load<0>(W + 2048 * (Q + 1), 64);
+    each<16>([&](auto i) __attribute__((always_inline)) { constexpr int I = decltype(i)::value; unpack<CODE, I>(q + 64 * (I / 4) + ROWS * (I % 4) * gap, gap, t, above, W); });
+    while (at.set < pairs) {
+        const int d = at.d, deep = deep_of(at.set), begin = at.b, end = start(at.cut + 1); const Spot begun = at; float *const total = totals[d][0][0];
+        if (d == 0 && at.cut == 0) for (int b = 0; b < kb; b++) for (int e = 0; e < deep; e++) records[e * kb + b] = record, record += side_bytes(CODE, record);      // they lie in the order of the file: all strips of a group
+        if (at.cut == 0) memset(total, 0, sizeof totals[0]);
+        const int8_t *acts = A.q + (size_t)begin * 8192; const float *scales = A.f + (size_t)begin * 64;
+        // One double block, unpacked before, with its record. coming: the next one, later: the one after that. FIRST: of a stretch, so there are no sums of another one yet.
+        const auto block = [&](auto first_, const uint8_t *coming, const uint8_t *later, const uint8_t *own) __attribute__((always_inline)) {
+            constexpr bool FIRST = decltype(first_)::value; const uint8_t *from = coming, *line = later;
+            each<PAIRS>([&](auto pair) __attribute__((always_inline)) {
+                constexpr int U = decltype(pair)::value, V = (U + PAIRS - 1) % PAIRS, X = (U + 2 * PAIRS - 2) % PAIRS;      // V: the pair before, X: the one before that
+                const int8_t *const a = acts + U * next_pair; int32_t *const s = U % 2 ? other : now, *const z = U % 2 ? now : other;      // the sums of V and of X
+                const float *f = scales + X * next_scales - (U < 2 ? 64 : 0);
+                each<16>([&](auto product) __attribute__((always_inline)) {
+                    constexpr int J = decltype(product)::value, Q = J / 4, K = J % 4, STEP = 16 * U + J;
+                    // Tiles: 0, 1 the weights of outputs n + 16 and n; 2, 3 the activations of the pair; 4 .. 7 the sums. Why they are loaded late and freed early: tiles.h.
+                    if (K == 0) tile_stream<2>(a + 1024 * Q), tile_load<0>(W + 2048 * Q, 64);
+                    if (K == 1) tile_load<1>(W + 2048 * Q + 1024, 64);
+                    if (K == 2) tile_stream<3>(a + 4096 + 1024 * Q);
+                    if (Q == 0) { if (FIRST && U == 0) tile_zero<4 + K>(); else tile_out<4 + K>(s + 256 * K); }
+                    tile_times<CODE, 4 + K, 2 + K / 2, K % 2>();
+                    if (K == 1) tile_free<2>();
+                    if (K == 2) tile_free<0>();
+                    if (K == 3) tile_free<1>(), tile_free<3>();
 
-                    const Sums &x = J < LATER ? before : last; if (J % LATER == 0) scales(x);
-                    if (x.record) { constexpr int ROW = 2 * ((J + LATER) % 16); add(x, d0, d1, ROW); add(x, d0, d1, ROW + 1); }
-                    const int step = 16 * u + J; if (coming && step % PAIRS == 0) unpack(coming, gap, step / PAIRS, values0, values1, next);
-                    if (later) for (; line < (step + 1) * LINES / (16 * PAIRS); line++) _mm_prefetch((const char *)later + line % streams(BOOK) * gap + line / streams(BOOK) * 64, _MM_HINT_T0);
-                }); });
-                half ^= 1; before = last; last = {*r, sums[half][0], A.f + 32 * tile, total[u][0]};
-            }
+                    if (STEP == 16 + LATER) { const Side m = side_record<CODE>(own); d0 = m.d0, d1 = m.d1; }                 // from here on the sums of this block, up to then those of the one before
+                    if (J == LATER) f = scales + V * next_scales - (U < 1 ? 64 : 0);
+                    if constexpr (J < LATER) { if (!FIRST || U > 1) add<CODE, 32 - 2 * LATER + 2 * J>(z, f, total + 1024 * X, d0, d1), add<CODE, 33 - 2 * LATER + 2 * J>(z, f, total + 1024 * X, d0, d1); }
+                    else if (!FIRST || U > 0) add<CODE, 2 * (J - LATER)>(s, f, total + 1024 * V, d0, d1), add<CODE, 2 * (J - LATER) + 1>(s, f, total + 1024 * V, d0, d1);
+                    if constexpr (STEP % PAIRS == 0) { constexpr int I = STEP / PAIRS; unpack<CODE, I>(from, gap, t, above, next); if (I % 4 < 3) from += ROWS * gap; else from = coming + 64 * (I / 4 + 1); }
+                    constexpr int DONE = STEP * LINES / (16 * PAIRS);
+                    each<(STEP + 1) * LINES / (16 * PAIRS) - DONE>([&](auto i) __attribute__((always_inline)) {
+                        constexpr int L = DONE + decltype(i)::value; _mm_prefetch((const char *)line, _MM_HINT_T0); if (L % STREAMS < STREAMS - 1) line += gap; else line = later + 64 * (L / STREAMS + 1); });
+                });
+            });
+            if (PAIRS % 2) std::swap(now, other);
+            std::swap(W, next); acts += 8192, scales += 64;
+        };
+        for (int b = begin; b < end; b++) {                                       // after the last block there is none to unpack, so that one stands in for it
+            const uint8_t *const self = place(at, q), *const *const r = &records[d * kb + b]; if (b + 4 < end) _mm_prefetch((const char *)r[4], _MM_HINT_T0), _mm_prefetch((const char *)r[4] + 64, _MM_HINT_T0);
+            at = after(at); const uint8_t *const coming = place(at, self), *const later = place(after(at), self);
+            if (b == begin) block(std::true_type(), coming, later, *r); else block(std::false_type(), coming, later, *r);
         }
-        // The pipeline ends with every pair of strips: what is left of the last two pairs of position tiles, then the outputs.
-        int32_t *const s = sums[half][0]; if (before.record) { scales(before); for (int r = 2 * LATER; r < 32; r++) add(before, d0, d1, r); }
-        four([&](auto t) __attribute__((always_inline)) { constexpr int T = decltype(t)::value; tile_out<4 + T>(s + 256 * T); });
-        scales(last); for (int r = 0; r < 32; r++) add(last, d0, d1, r);
-        for (int m = 0; m < M; m++) { float *const to = y + m * ldy + 32 * (i / kb - 1); const float *const v = total[m / 32][m % 32]; _mm512_storeu_ps(to, _mm512_load_ps(v)); _mm512_storeu_ps(to + 16, _mm512_load_ps(v + 16)); }
+        // The pipeline ends with every stretch: what is left of the last two pairs of position tiles, and after the last stretch the outputs.
+        const float *const f = scales - 64 + (PAIRS - 2) * next_scales; float *const o = total + 1024 * (PAIRS - 2);
+        each<2 * LATER>([&](auto r) __attribute__((always_inline)) { add<CODE, 32 - 2 * LATER + decltype(r)::value>(other, f, o, d0, d1); });
+        each<4>([&](auto i) __attribute__((always_inline)) { constexpr int I = decltype(i)::value; tile_out<4 + I>(now + 256 * I); });
+        each<32>([&](auto r) __attribute__((always_inline)) { add<CODE, decltype(r)::value>(now, f + next_scales, o + 1024, d0, d1); });
+        if (begun.cut == cuts - 1) for (int m = 0; m < M; m++) { float *const to = y + m * ldy + 32 * (begun.set + d); const float *const v = total + 32 * m; _mm512_storeu_ps(to, _mm512_load_ps(v)); _mm512_storeu_ps(to + 16, _mm512_load_ps(v + 16)); }
     }
 }
 }

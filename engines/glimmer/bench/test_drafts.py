@@ -1,4 +1,4 @@
-"""Tests of the draft trees and of sampling (src/glimmer.py: best_first, Echo, Pick, Tilted). No model needed.
+"""Tests of the draft trees and of sampling (src/glimmer.py: best_first, Cost, Echo, Pick, Tilted). No model needed.
 
     python bench/test_drafts.py
 """
@@ -6,7 +6,7 @@ import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import glimmer
-from glimmer import DOUBT, KEEP, KNOWN, WINDOW, Echo, Pick, Tilted, best_first, distribution
+from glimmer import DOUBT, KEEP, KNOWN, WINDOW, Cost, Echo, Pick, Tilted, best_first, distribution
 
 
 def drafter(rng):
@@ -52,6 +52,48 @@ def test_trees(rng, cases=60):
         unseen = Echo(rng.integers(300000, 400000, 100).tolist())                 # too short for places that the drafter does not see
         assert best_first(children, anchor, width, depth=3, echo=unseen)[:2] == (tok, par), case
     print(f"trees: {cases} cases equal to the list of all paths")
+
+
+def test_sizes(rng, cases=300):
+    """With a cost for every size of a pass the tree has the best one, also where larger trees are worse at first and better later."""
+    sizes = np.zeros(20, int)
+    for case in range(cases):
+        children, anchor, width = drafter(rng), int(rng.integers(0, 200000)), int(rng.integers(1, 20))
+        tok, par, p = best_first(children, anchor, width, depth=3)
+        cost = np.cumsum(rng.exponential(rng.choice([.02, .1, .3]), width + 2) * (rng.random(width + 2) < .5))
+        gain = np.append(0, np.cumsum(np.exp(p))) - cost[1:]
+        n = int(gain.argmax())
+        assert best_first(children, anchor, width, depth=3, cost=cost.tolist()) == (tok[:n], par[:n], p[:n]), case
+        sizes[n] += 1
+    assert (sizes[:12] > 0).all()
+    print(f"sizes: {cases} trees with the best one of all sizes, {sizes[0]} times none")
+
+
+def test_costs(rng, rounds=500):
+    """The time of a round by its positions, learnt while other programs make the machine up to twice as slow and some rounds wait for something."""
+    even, worst = np.arange(2, 17, 2), 0
+    for amx, places, times in ((True, (1, 16), (280, 335)), (False, (1, 4, 8, 16), (280, 326, 418, 736)), (False, (1, 2, 4, 8, 16), (200, 216, 264, 378, 698)), (False, (1, 16), (380, 1730))):
+        true, cost, busy = np.interp(np.arange(17), places, times) / 1000, Cost(amx), 1.0
+        for _ in range(rounds):
+            busy, m = min(max(busy * rng.lognormal(0, .05), 1), 2), int(min(2 * rng.geometric(.3), 16))
+            cost.add(127000, m, true[m] * busy * rng.lognormal(0, .1) * (3 if rng.random() < .03 else 1))
+        found = cost.times(127000, 16)
+        assert (found[1::2] == found[2::2]).all()
+        worst = max(worst, np.abs(found[even] / found[4] / (true[even] / true[4]) - 1).max())
+    assert worst < .12, worst
+    same, usual = Cost(False), Cost(False).times(127000, 16)                       # rounds of one size say nothing about the others
+    for _ in range(rounds): same.add(127000, 2, .2 * rng.lognormal(0, .1))
+    found = same.times(127000, 16)
+    assert np.allclose(found / found[2], usual / usual[2], rtol=.02)
+    times = np.interp(np.arange(17), (1, 4, 8, 16), (160, 220, 370, 680)) / 1000   # and weights from the disk, which take a second and go on for nine tenths of the work: all sizes cost the same nearly
+    slow = Cost(False); slow.streams(5e9)
+    for _ in range(rounds):
+        m = int(min(2 * rng.geometric(.3), 8)); waited = max(rng.lognormal(0, .1) - .9 * times[m], 0); slow.add(127000, m, times[m] * rng.lognormal(0, .1) + waited, waited)
+    true, found = times + np.maximum(1 - .9 * times, 0), slow.times(127000, 16)
+    assert np.abs(found[even] / found[4] / (true[even] / true[4]) - 1).max() < .08, found[even] / found[4]
+    slow.streams(0); found = slow.times(127000, 16)                                # they are in memory again
+    assert np.abs(found[even] / found[4] / (times[even] / times[4]) - 1).max() < .12, found[even] / found[4]
+    print(f"costs: four machines learnt in {rounds} rounds, at most {100 * worst:.0f}% beside the truth, and one that waits for its disk")
 
 
 def search_by_hand(text, path, window):
@@ -254,6 +296,8 @@ def test_price_drafts(rounds=20000, many=2000000):
 if __name__ == "__main__":
     rng = np.random.default_rng(1)
     test_trees(rng)
+    test_sizes(rng)
+    test_costs(rng)
     test_search(rng)
     test_copies(rng)
     test_draw(rng)

@@ -4,7 +4,8 @@ model (small_model.py); everything that comes back is compared bit for bit. Prin
     python bench/test_builds.py SMALL_MODEL_DIR LIB LIB...
 
 To build for a processor without AMX on one that has it: g++ ... -march=native -mno-amx-tile -mno-amx-int8 -mno-amx-bf16, or -march=cascadelake. Without AVX-512:
--march=alderlake (AVX2 with VNNI) or -march=haswell (AVX2 only).
+-march=alderlake (AVX2 with VNNI) or -march=haswell (AVX2 only). To see whether the last digits depend on the compiler, compare a build with -ffp-contract=off
+with one with -ffp-contract=fast, in which it may round a product and a sum once instead of twice.
 """
 import hashlib, json, subprocess, sys, time
 

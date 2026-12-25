@@ -25,7 +25,9 @@ static void project(const Head &h, const uint16_t *x, float *y, int from, int to
             const uint16_t *s = h.states + (size_t)p * IN * 16 + i * 512; enum { NEXT = IN * 16 }; _tile_loadd(4, x + 32 * i, IN * 2);
             for (int j = 0; j < n; j++) for (int l = 0; l < 1024; l += 64) _mm_prefetch((const char *)(s + (size_t)j * NEXT) + 3072 + l, _MM_HINT_T0);
             _tile_loadd(5, s, 64); _tile_dpbf16ps(0, 4, 5); if (n > 1) { _tile_loadd(6, s + NEXT, 64); _tile_dpbf16ps(1, 4, 6); }
-            if (n > 2) { _tile_loadd(7, s + 2 * NEXT, 64); _tile_dpbf16ps(2, 4, 7); } if (n > 3) { _tile_loadd(5, s + 3 * NEXT, 64); _tile_dpbf16ps(3, 4, 5); }
+            TILE_FREE(5); TILE_FREE(6);
+            if (n > 2) { _tile_loadd(7, s + 2 * NEXT, 64); _tile_dpbf16ps(2, 4, 7); TILE_FREE(7); } if (n > 3) { _tile_loadd(5, s + 3 * NEXT, 64); _tile_dpbf16ps(3, 4, 5); TILE_FREE(5); }
+            TILE_FREE(4);
         }
         _tile_stored(0, y + 16 * p, R * 4); if (n > 1) _tile_stored(1, y + 16 * p + 16, R * 4); if (n > 2) _tile_stored(2, y + 16 * p + 32, R * 4); if (n > 3) _tile_stored(3, y + 16 * p + 48, R * 4);
     }
@@ -50,7 +52,8 @@ static inline void scores(const Head &h, const int8_t *q, int set, float *y) {
     for (int b = 0; b < N; b++) {
         const int8_t *t = b < WIDE ? (const int8_t *)s + b * 4096 : open[(b - WIDE) & 1][0]; _tile_loadd(4, q + b * LEVELS * 64, 64);
         if (b < WIDE) for (int i = 0; i < 4096; i += 64) _mm_prefetch((const char *)s + b * 4096 + i + 6144, _MM_HINT_T1); else if (b + 1 < N) unpack(slim + (b - WIDE + 1) * 2048, open[(b - WIDE + 1) & 1]);
-        WORDS_BAR; _tile_loadd(5, t, 64); _tile_dpbssd(0, 4, 5); _tile_loadd(6, t + 1024, 64); _tile_dpbssd(1, 4, 6); _tile_loadd(7, t + 2048, 64); _tile_dpbssd(2, 4, 7); _tile_loadd(5, t + 3072, 64); _tile_dpbssd(3, 4, 5);
+        WORDS_BAR; _tile_loadd(5, t, 64); _tile_dpbssd(0, 4, 5); TILE_FREE(5); _tile_loadd(6, t + 1024, 64); _tile_dpbssd(1, 4, 6); TILE_FREE(6);
+        _tile_loadd(7, t + 2048, 64); _tile_dpbssd(2, 4, 7); TILE_FREE(7); _tile_loadd(5, t + 3072, 64); _tile_dpbssd(3, 4, 5); TILE_FREE(5); TILE_FREE(4);
     }
     _tile_stored(0, x[0], WORDS * 4); _tile_stored(1, x[0] + 16, WORDS * 4); _tile_stored(2, x[0] + 32, WORDS * 4); _tile_stored(3, x[0] + 48, WORDS * 4); WORDS_BAR; const float *scale = (const float *)(s + SET - 256);
     for (int m = 0; m < LEVELS; m++) for (int i = 0; i < WORDS; i += 16) _mm512_storeu_ps(y + m * WORDS + i, _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_load_si512(x[m] + i)), _mm512_load_ps(scale + i)));

@@ -184,23 +184,26 @@ static FAR_AI void add(const uint8_t *steps, int n, const uint8_t (*w)[4], const
     });
     times<DEEP>([&](auto j) FAR_IN { times<TURNS - 1>([&](auto k) FAR_IN { sum[0][j] = plus(sum[0][j], sum[k + 1][j]); }); put(acc + LANES * j, sum[0][j]); });
 }
+// A slot of a unit whose score is above the reference of query i, exactly, as exact() in far.h.
+static void exactly(const int8_t *unit, Work &S, int i, int slot) {
+    alignas(64) int8_t k[HD];
+    for (int j = 0; j < HD; j += 4) memcpy(k + j, unit + key_place(slot, j), 4);
+    __m512 t = _mm512_setzero_ps();
+    for (int j = 0; j < HD; j += 16) t = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_load_si128((const __m128i *)(k + j)))), _mm512_load_ps(S.qf[i] + j), t);
+    const float score = _mm512_reduce_add_ps(t);
+    const __m512 e = power2(_mm512_set1_ps(score));
+    S.total[i] += _mm512_cvtss_f32(e), S.best[i] = std::max(S.best[i], score), S.over[i]++;
+    for (int j = 0; j < HD; j += 16) _mm512_store_ps(S.sum[i] + j, _mm512_fmadd_ps(e, value16(unit, slot, j), _mm512_load_ps(S.sum[i] + j)));
+}
 // Weights of query i for a unit that are not for the table or not for the products. above: a bit for every one above the reference; large: for every one that may be
-// larger than LARGEST. OWN: the weights are in the order of the slots themselves, not of their values.
-template <bool OWN> static __attribute__((noinline)) void rare(const int8_t *unit, Work &S, int i, uint64_t above, uint64_t large, uint8_t (*w)[4]) {
-    if (OWN) { uint64_t x = 0; for (; above; above &= above - 1) { const int n = (int)__builtin_ctzll(above); x |= 1ull << (4 * swap(n / 4) + n % 4); } above = x; }
-    for (; above; above &= above - 1) {                                           // exactly, and in the order of their values, as exact() in far.h
-        const int n = (int)__builtin_ctzll(above), slot = 4 * swap(n / 4) + n % 4;
-        alignas(64) int8_t k[HD];
-        for (int j = 0; j < HD; j += 4) memcpy(k + j, unit + key_place(slot, j), 4);
-        __m512 t = _mm512_setzero_ps();
-        for (int j = 0; j < HD; j += 16) t = _mm512_fmadd_ps(_mm512_cvtepi32_ps(_mm512_cvtepi8_epi32(_mm_load_si128((const __m128i *)(k + j)))), _mm512_load_ps(S.qf[i] + j), t);
-        const float score = _mm512_reduce_add_ps(t);
-        const __m512 e = power2(_mm512_set1_ps(score));
-        S.total[i] += _mm512_cvtss_f32(e), S.best[i] = std::max(S.best[i], score), S.over[i]++, w[OWN ? slot / 4 : n / 4][n % 4] = 0;
-        for (int j = 0; j < HD; j += 16) _mm512_store_ps(S.sum[i] + j, _mm512_fmadd_ps(e, value16(unit, slot, j), _mm512_load_ps(S.sum[i] + j)));
+// larger than LARGEST.
+static __attribute__((noinline)) void rare(const int8_t *unit, Work &S, int i, uint64_t above, uint64_t large, uint8_t (*w)[4]) {
+    for (; above; above &= above - 1) {                                           // in the order of their values, as exact() does it
+        const int n = (int)__builtin_ctzll(above);
+        exactly(unit, S, i, 4 * swap(n / 4) + n % 4), w[n / 4][n % 4] = 0;
     }
     for (; large; large &= large - 1) {                                           // too large for a product: a part goes to the sums right away
-        const int n = (int)__builtin_ctzll(large), place = 64 * (OWN ? swap(n / 4) : n / 4);
+        const int n = (int)__builtin_ctzll(large), place = 64 * (n / 4);
         const uint8_t only[TURNS] = {};
         while (w[n / 4][n % 4] > LARGEST) {
             uint8_t part[1][4];
@@ -210,13 +213,13 @@ template <bool OWN> static __attribute__((noinline)) void rare(const int8_t *uni
     }
 }
 // The weights of N queries from i on for unit u of the block. y: their indices, the distances of the scores from the reference; as weigh() in far.h.
-template <bool OWN, int N> static FAR_AI void weigh(const int8_t *unit, Work &S, Weights *to, int u, int i, const __m512i (&y)[N], const __m512i &table) {
+template <int N> static FAR_AI void weigh(const int8_t *unit, Work &S, Weights *to, int u, int i, const __m512i (&y)[N], const __m512i &table) {
     __m512i w[N];
     times<N>([&](auto r) FAR_IN { w[r] = _mm512_permutexvar_epi8(y[r], table), _mm512_store_si512(to[r].of[u], w[r]); });
     if (__builtin_expect(low(y), 0)) for (int r = 0; r < N; r++) {
         const __m512i top = _mm512_set1_epi8((char)0xc0);
         const uint64_t above = (uint64_t)_mm512_test_epi8_mask(_mm512_xor_si512(y[r], _mm512_set1_epi8(FREE)), top), large = LARGEST < 255 ? (uint64_t)_mm512_test_epi8_mask(w[r], _mm512_set1_epi8(-128)) : 0;      // an index below FREE = 64 or negative; a weight from 128 on
-        if (above | large) rare<OWN>(unit, S, i + r, above, large, to[r].of[u]), w[r] = _mm512_load_si512(to[r].of[u]);
+        if (above | large) rare(unit, S, i + r, above, large, to[r].of[u]), w[r] = _mm512_load_si512(to[r].of[u]);
     }
     times<N>([&](auto r) FAR_IN { to[r].some[u] = (uint16_t)some(w[r]); });
 }
@@ -224,11 +227,6 @@ struct Room {                                                                   
     alignas(64) int8_t lifted[HALF];                                              // keys plus 128
     Weights weights[MAX_Q] = {};
     uint8_t steps[MAX_Q][16 * BLOCK + 64];                                        // of every query: those with a weight
-#if APPLE_UNIT
-    alignas(128) int8_t keys[3][HD][SLOTS];                                       // of a unit, by dimension: those in use, the next ones, and the last ones, which Apple's unit may not have read yet
-    uint32_t length[3][2];                                                        // the largest sum of squares that one of its slots has for each half of the dimensions
-    alignas(128) int16_t scores[2][2][32][2][SLOTS / 2];                          // of 32 queries for a unit, and those before them: [half of the dimensions][query][slot % 2][slot / 2]
-#endif
 };
 #ifdef __APPLE__
 enum { TOGETHER = 2 };                                                            // lines of 64 bytes that one hint brings
@@ -237,17 +235,23 @@ enum { TOGETHER = 1 };
 #endif
 // Asks for the lines of the next block, at every one of `calls` calls for a few. The numbers stay in registers meanwhile, because a store and a load for every line add up
 // on processors that do not pass a stored number on for free.
+#ifdef __APPLE__
+static bool hints = false;                                                         // an M1 Max finds these lines by itself: with hints the search took 2% longer for 1 position, as long for 4 and 16
+#else
+static bool hints = true;
+#endif
 struct Ahead {
     Work &W;
     const int each;
-    Ahead(Work &W_, int calls) : W(W_), each(((W_.to_come + calls - 1) / calls + TOGETHER - 1) / TOGETHER * TOGETHER) {}
+    Ahead(Work &W_, int calls) : W(W_), each(hints ? ((W_.to_come + calls - 1) / calls + TOGETHER - 1) / TOGETHER * TOGETHER : 0) {}
     FAR_AI void operator()() {
         int asked = W.asked;
         const int end = std::min(W.to_come, asked + each), lines = W.each;
         while (asked < end) {
             const int line = asked % lines, stop = std::min(lines, line + end - asked);
-            const char *const unit = (const char *)W.soon[asked / lines];
-            for (int l = line; l < stop; l += TOGETHER) _mm_prefetch(unit + 64 * l, _MM_HINT_T1);
+            const char *at = (const char *)W.soon[asked / lines] + 64 * (size_t)line, *const end_here = at + 64 * (size_t)(stop - line);
+            for (; at + 8 * TOGETHER * 64 <= end_here; at += 8 * TOGETHER * 64) times<8>([&](auto i) FAR_IN { _mm_prefetch(at + 64 * TOGETHER * i, _MM_HINT_T1); });
+            for (; at < end_here; at += 64 * TOGETHER) _mm_prefetch(at, _MM_HINT_T1);
             asked += stop - line;
         }
         W.asked = asked;
@@ -279,7 +283,7 @@ static void by_core(Work &W, Work &S, Room &R, int from, int to, const int *phas
                 const __m512i a = _mm512_packs_epi32(_mm512_load_si512(x[r]), _mm512_load_si512(x[r] + 16)), b = _mm512_packs_epi32(_mm512_load_si512(x[r] + 32), _mm512_load_si512(x[r] + 48));
                 y[r] = _mm512_packs_epi16(_mm512_mulhrs_epi16(_mm512_subs_epi16(ref, a), f), _mm512_mulhrs_epi16(_mm512_subs_epi16(ref, b), f));
             });
-            weigh<false>(W.at[u], S, &R.weights[i], u, i, y, table);
+            weigh(W.at[u], S, &R.weights[i], u, i, y, table);
         };
         for (int i = from; i < to;)                                               // their number is a multiple of 16, so some groups of four make up for what ROWS does not divide
             if ((to - i) % ROWS) some(std::integral_constant<int, 4>(), i), i += 4;
@@ -287,70 +291,9 @@ static void by_core(Work &W, Work &S, Room &R, int from, int to, const int *phas
     }
 }
 #if APPLE_UNIT
-// The keys of a unit by dimension, slots in their own order, and the largest sum of squares of a slot for each half of the dimensions.
-static void turned(const int8_t *keys, int8_t (*to)[SLOTS], uint32_t *length) {
-    for (int half = 0; half < 2; half++) {
-        int32x4_t most = vdupq_n_s32(0);
-        for (int g = 0; g < 4; g++) {                                             // 16 slots
-            int32x4_t sum[4] = {most, most, most, most};
-            times<4>([&](auto j) FAR_IN { sum[j] = vdupq_n_s32(0); });
-            for (int step = 0; step < 16; step++) {
-                const int8_t *const k = keys + 2048 * g + 1024 * half + 64 * step;
-                int8_t *const o = to[64 * half + 4 * step] + 16 * g;
-                int8x16_t x[4];
-                times<4>([&](auto j) FAR_IN { x[j] = vld1q_s8(k + 16 * j), sum[j] = vdotq_s32(sum[j], x[j], x[j]); });
-                const int8x16_t a = vuzp1q_s8(x[0], x[1]), b = vuzp2q_s8(x[0], x[1]), c = vuzp1q_s8(x[2], x[3]), d = vuzp2q_s8(x[2], x[3]);
-                vst1q_s8(o, vuzp1q_s8(a, c)), vst1q_s8(o + 64, vuzp1q_s8(b, d)), vst1q_s8(o + 128, vuzp2q_s8(a, c)), vst1q_s8(o + 192, vuzp2q_s8(b, d));
-            }
-            times<4>([&](auto j) FAR_IN { most = vmaxq_s32(most, sum[j]); });
-        }
-        length[half] = (uint32_t)vmaxvq_s32(most);
-    }
-}
-// As by_core(), with the scores from Apple's matrix unit and the weights in the order of the slots. A score of 128 products can leave 16 bits, the halves of it
-// hardly ever do: by the inequality of Cauchy and Schwarz the square of such a sum is at most the sum of the squares of the keys times that of the query. Where that
-// bound is too large the core works out the scores. As in apple.h, 32 queries and a unit are handed over in one go, and the core's own work is that on the ones before.
-static void by_unit(Work &W, Work &S, Room &R, int from, int to, const int *phase) {
-    const int sets = (to - from + 31) / 32;
-    Ahead ahead(W, BLOCK * ((to - from) / 4));
-    const auto weights = [&](int made) {
-        const int u = made / sets, first = from + made % sets * 32;
-        const int16_t *const x = R.scores[made % 2][0][0][0];
-        const __m512i table = _mm512_load_si512(W.table[phase[u] & 15]);
-        for (int i = first; i < std::min(to, first + 32); i += 4) {
-            __m512i y[4];
-            ahead();
-            times<4>([&](auto r) FAR_IN {
-                const int16x8_t ref = vdupq_n_s16((int16_t)S.ref[i + r]), f = vdupq_n_s16((int16_t)S.factor[i + r]);
-                const int16_t *const p = x + SLOTS * (i + r - first);
-                times<4>([&](auto g) FAR_IN {
-                    const auto index = [&](const int16_t *a) FAR_IN { return vcombine_s8(vqmovn_s16(vqrdmulhq_s16(vqsubq_s16(ref, vqaddq_s16(vld1q_s16(a), vld1q_s16(a + 32 * SLOTS))), f)), vdup_n_s8(0)); };
-                    (&y[r].a)[g] = vzip1q_s8(index(p + 8 * g), index(p + SLOTS / 2 + 8 * g));
-                });
-            });
-            weigh<true>(W.at[u], S, &R.weights[i], u, i, y, table);
-        }
-    };
-    apple::begin();
-    turned(W.at[0], R.keys[0], R.length[0]);
-    int made = 0;
-    for (int u = 0; u < BLOCK; u++) for (int s = 0; s < sets; s++, made++) {
-        const int first = from + 32 * s, set = first / 32;
-        int16_t (*const x)[32][2][SLOTS / 2] = R.scores[made % 2];
-        const auto fits = [&](int half) { return (uint64_t)S.length[set][half] * R.length[u % 3][half] <= (uint64_t)apple::LARGEST_SUM * apple::LARGEST_SUM; };
-        if (fits(0) && fits(1)) apple::product(x[0][0][0], 2, HD / 2, R.keys[u % 3][0], S.turned[set / 2][0], set % 2);
-        else for (int i = first; i < std::min(to, first + 32); i += 4) {
-            int32_t y[4][SLOTS];
-            const int8_t *const q[4] = {row(S, i), row(S, i + 1), row(S, i + 2), row(S, i + 3)};
-            scores<4>(W.at[u], q, 0, y);
-            for (int r = 0; r < 4; r++) for (int j = 0; j < SLOTS; j++) x[0][i + r - first][j % 2][j / 2] = (int16_t)std::max(-32768, std::min(32767, y[r][j])), x[1][i + r - first][j % 2][j / 2] = 0;
-        }
-        if (!s && u + 1 < BLOCK) turned(W.at[u + 1], R.keys[(u + 1) % 3], R.length[(u + 1) % 3]);
-        if (made) weights(made - 1);
-    }
-    weights(made - 1);
-    apple::end();
-}
+}}
+#include "far_apple.h"
+namespace far_ { namespace plain {
 #endif
 // Queries [from, to) of S and the units of a block: scores, weights and their sums. W: memory of this thread.
 static void block(Work &W, Work &S, int from, int to, const int *phase) {
@@ -358,14 +301,12 @@ static void block(Work &W, Work &S, int from, int to, const int *phase) {
     Room &R = *room;
     to = std::min(to, S.nq);
     if (from >= to) return;
-    bool own = false;                                                             // are the weights in the order of the slots?
 #if APPLE_UNIT
-    own = apple::there();
-    if (own) by_unit(W, S, R, from, to, phase); else
+    if (apple::there()) { by_unit::block(W, S, R, from, to, phase); return; }
 #endif
     by_core(W, S, R, from, to, phase);
     int32_t places[16 * BLOCK + 1], n[MAX_Q];
-    for (int u = 0; u < BLOCK; u++) for (int k = 0; k < 16; k++) places[16 * u + k] = (int32_t)(W.at[u] - W.at[0]) + 64 * (own ? swap(k) : k);
+    for (int u = 0; u < BLOCK; u++) for (int k = 0; k < 16; k++) places[16 * u + k] = (int32_t)(W.at[u] - W.at[0]) + 64 * k;
     places[16 * BLOCK] = 0;
     for (int i = from; i < to; i++) {
         const Weights &w = R.weights[i];

@@ -41,6 +41,7 @@ static inline void turn(uint16_t *k, const float *c, const float *s) {
 
 // ---- the 8-bit slots of the global layers
 template <class F> static void heads(Engine &e, F &&f) {                           // f(cache) for every key/value head of the global layers, on four threads
+    e.layout(false);                                                              // the functions here know units of bytes only; the next pass changes them again if it has to
     std::vector<far_::Cache *> all; for (Layer &a : e.L) if (!a.local) for (far_::Cache &c : a.far) all.push_back(&c);
     std::atomic<size_t> next{0}; Engine::parallel([&] { for (size_t i; (i = next++) < all.size();) f(*all[i]); });
 }
@@ -108,6 +109,7 @@ void gx_tier_read(Engine *e, const char *path, int count, const long long *at, c
 int gx_grids(Engine *e, float *out) { int n = 0; for (Layer &a : e->L) if (!a.local) for (far_::Cache &c : a.far) memcpy(out, &c.grid, sizeof c.grid), out += sizeof c.grid / 4, n++; return n; }      // returns the number of heads
 // Slots [from, to) were rounded with the grids `old` (as gx_grids gave them) and no pass has seen them since: rounds them to the present grids.
 void gx_reround(Engine *e, int from, int to, const float *old) {
+    e->layout(false);
     std::vector<far_::Cache *> all; for (Layer &a : e->L) if (!a.local) for (far_::Cache &c : a.far) all.push_back(&c);
     std::atomic<size_t> next{0};
     Engine::parallel([&] { for (size_t h; (h = next++) < all.size();) {
@@ -154,6 +156,7 @@ void gx_place(Engine *e, int n) {
 // ---- pieces of a context kept on disk, to be put into this or another context later
 // Slots [from, from + count) of every head to the file at `at`: [slot][head][keys HD, values HD], 8 bits each. Their grids are those of gx_grids now.
 void gx_slots_out(Engine *e, const char *path, long long at, int from, int count) {
+    e->layout(false);
     std::vector<far_::Cache *> all; for (Layer &a : e->L) if (!a.local) for (far_::Cache &c : a.far) all.push_back(&c);
     std::vector<int8_t> x((size_t)all.size() * count * 2 * HD); std::atomic<size_t> next{0};
     Engine::parallel([&] { for (size_t h; (h = next++) < all.size();) for (int j = 0; j < count; j++) {
@@ -165,6 +168,7 @@ void gx_slots_out(Engine *e, const char *path, long long at, int from, int count
 // The reverse, to slots [to, to + count): the numbers were rounded with the grids `old`. Where the present grid of a dimension is finer than the old one,
 // it takes the old one, and the slots below `to` and the parked slots [parked, parked_end) follow; where it is coarser, the new slots are rounded to it.
 void gx_slots_in(Engine *e, const char *path, long long at, int to, int count, const float *old, int parked, int parked_end) {
+    e->layout(false);
     std::vector<far_::Cache *> all; for (Layer &a : e->L) if (!a.local) for (far_::Cache &c : a.far) all.push_back(&c);
     if (to + count > e->cap) die("no room for the slots"); std::vector<int8_t> x((size_t)all.size() * count * 2 * HD); file_io(path, x.data(), at, x.size(), false); std::atomic<size_t> next{0};
     Engine::parallel([&] { for (size_t h; (h = next++) < all.size();) {
@@ -177,13 +181,14 @@ void gx_slots_in(Engine *e, const char *path, long long at, int to, int count, c
         for (int i = 0; i < HD; i++) shift[i] = (o.mean[i] - g.mean[i]) * g.k[i], moved |= shift[i] != 0;       // keys are kept without the mean of their grid
         for (int j = 0; j < count; j++) {
             int8_t *u = c.units + (size_t)((to + j) / far_::SLOTS) * far_::UNIT; const int s = (to + j) % far_::SLOTS; const int8_t *v = &x[((size_t)j * all.size() + h) * 2 * HD];
-            for (int i = 0; i < HD; i++) u[far_::key_place(s, i)] = (int8_t)std::max(-127L, std::min(127L, lrintf(v[i] * theirs[i] + shift[i]))), u[far_::value_place(s, i)] = (int8_t)lrintf(v[HD + i] * theirs[HD + i]);
+            for (int i = 0; i < HD; i++) u[far_::key_place(s, i)] = (int8_t)std::max(-127L, std::min(127L, lrintf(std::fma((float)v[i], theirs[i], shift[i])))), u[far_::value_place(s, i)] = (int8_t)lrintf(v[HD + i] * theirs[HD + i]);
         }
         (void)moved;
     } });
 }
 // For tests: slot `slot` of global head h as the numbers it stands for, from the units (where = 0) or the BF16 ring (1). k has its mean.
 void gx_slot(Engine *e, int h, int slot, int where, float *k, float *v) {
+    e->layout(false);
     std::vector<far_::Cache *> all; for (Layer &a : e->L) if (!a.local) for (far_::Cache &c : a.far) all.push_back(&c);
     const far_::Cache &c = *all[h]; if (!where) return edit::slot8_floats(c, slot, k, v);
     edit::ring_floats(c, slot, k, v); for (int i = 0; i < HD; i++) k[i] += c.grid.mean[i];

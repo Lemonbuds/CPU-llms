@@ -10,7 +10,9 @@
 //   one stream      the same, but the 16 parts of a block follow each other
 //   order of use    one row after the other, as the kernel takes them
 // and with hints (prefetch instructions) for a later block: all at once before each block, or spread over the time that a block takes, to the first or the second
-// level of the cache, or with the promise that the data are not needed again. bench/read_speed.cpp shows how fast this computer reads if it does nothing else.
+// level of the cache, or with the promise that the data are not needed again. On Apple's processors also with a real load for every page, before or after the hints
+// get there: a hint for a page that the processor has not used lately may come to nothing. bench/read_speed.cpp shows how fast this computer reads if it does
+// nothing else.
 // Prints the nanoseconds a block takes a thread (of each thread the middle of many short times, then the mean over the threads), and first the time for computing
 // alone and the speed of the memory. The best of four rounds, because of other programs.
 #include <algorithm>
@@ -32,7 +34,7 @@
 #error "src/direct.h is for processors without tile instructions: compile with -mno-amx-tile"
 #endif
 using direct::LINE;                                                               // bytes that a hint brings
-enum { BLOCK = 4096, DEEP = SET / 2, GROUPS = 26 };                                // of 256 inputs, as the hidden states of the model
+enum { BLOCK = 4096, DEEP = SET / 2, GROUPS = 26, PAGE = 16384 };                  // GROUPS: of 256 inputs, as the hidden states of the model. PAGE: Apple's
 enum Order { MANY, ONE, AS_USED };
 enum Hints { NONE, AT_ONCE, SPREAD, TWICE, NOT_AGAIN, SECOND };                    // TWICE: from far ahead to the second level of the cache and from near to the first. NOT_AGAIN, SECOND: spread too
 
@@ -42,7 +44,16 @@ struct Free { void operator()(void *p) const { free(p); } };
 template <class X> using Room = std::unique_ptr<X[], Free>;
 template <class X> static Room<X> room(size_t n) { return Room<X>((X *)aligned_alloc(16384, (n * sizeof(X) + 16383) / 16384 * 16384)); }
 
-struct Way { Order order; Hints hints; int near, far; const char *name; };        // near, far: blocks ahead
+struct Way { Order order; Hints hints; int near, far; const char *name; int touch = 0; };        // near, far, touch: blocks ahead. touch: where a page gets a real load, 0: none
+
+// A load whose result nobody needs.
+static inline void load(const uint8_t *p) {
+#ifdef __aarch64__
+    asm volatile("ldrb wzr, [%0]" : : "r"(p));
+#else
+    asm volatile("movb (%0), %%al" : : "r"(p) : "rax");
+#endif
+}
 
 // Part PART of PARTS of the positions of a block, as direct::positions<PACKED>, with rows in any order and with hints for a later block.
 template <Order ORDER, Hints HINTS, int N, int C, int PARTS> static __attribute__((noinline)) void positions(const uint8_t *q, size_t gap, int part, ptrdiff_t near, ptrdiff_t far, const int8_t *a, const float *f, const Side &m, float *y) {
@@ -71,10 +82,11 @@ template <Order ORDER, Hints HINTS, int N, int C, int PARTS> static __attribute_
                 In in[N];
                 times<N>([&](auto n) DIRECT_AI { in[n.value] = inputs(x + 64 * n.value); });
                 V rest[C];
+                Above above[C];                                                       // for the trellis codes only
                 times<4>([&](auto r) DIRECT_AI {
                     times<C>([&](auto c) DIRECT_AI {
                         V l, h;
-                        apart<PACKED, r.value>(w + r.value * row + 4 * LANES * c.value, mask, nullptr, rest[c.value], l, h);
+                        apart<PACKED, r.value>(w + r.value * row + 4 * LANES * c.value, mask, nullptr, rest[c.value], above[c.value], l, h);
                         times<N>([&](auto n) DIRECT_AI { add<PACKED, r.value>(low[c.value][n.value], high[c.value][n.value], l, h, in[n.value]); });
                     });
                 });
@@ -120,11 +132,12 @@ struct Worker {
         for (size_t i = 0; i < sizeof side / 4; i++) ((float *)&side)[i] = .01f;
     }
     // Block n of a region of `blocks`, for M positions.
-    template <Order ORDER, Hints HINTS, int M> __attribute__((always_inline)) void block(long n, long blocks, ptrdiff_t near, ptrdiff_t far) {
+    template <Order ORDER, Hints HINTS, int M> __attribute__((always_inline)) void block(long n, long blocks, ptrdiff_t near, ptrdiff_t far, long touch) {
         enum { PARTS = (M + direct::most(PACKED) - 1) / direct::most(PACKED), N = (M + PARTS - 1) / PARTS };
         const size_t gap = blocks * 256, step = ORDER == MANY ? 256 : BLOCK;
         const uint8_t *const q = weights.get() + n * step;
         const long group = n / DEEP % GROUPS;
+        if (touch && n % (PAGE / BLOCK) == 0 && n + touch < blocks) load(q + touch * step);
         if (HINTS == AT_ONCE) for (int r = 0; r < 16; r++) for (int i = 0; i < 256; i += LINE) _mm_prefetch((const char *)q + r * (ORDER == MANY ? gap : 256) + i + near * (ptrdiff_t)step, _MM_HINT_T0);
         for (int part = 0; part < PARTS; part++)
             positions<ORDER, HINTS, N, direct::columns(PACKED, N), PARTS>(q, gap, part, near * (ptrdiff_t)step, far * (ptrdiff_t)step, &a[group * 8192 + 64 * part * N], &f[group * 64 + part * N], side, sums[n % DEEP][0][part * N]);
@@ -136,7 +149,7 @@ struct Worker {
         long n = 0;
         for (const double end = now() + seconds; now() < end || times.size() < 9; ) {
             const double t = now();
-            for (int i = 0; i < 64; i++, n = n + 1 < blocks ? n + 1 : 0) block<ORDER, HINTS, M>(n, blocks, way.near, way.far);
+            for (int i = 0; i < 64; i++, n = n + 1 < blocks ? n + 1 : 0) block<ORDER, HINTS, M>(n, blocks, way.near, way.far, way.touch);
             times.push_back(now() - t);
         }
         return middle(times) / 64 * 1e9;
@@ -221,6 +234,14 @@ int main() {
     for (int n : threads) { const double ns = together(n, [&](int t) { return workers[t]->read(bytes, .2); }); printf("   %8.0f = %3.0f GB/s%4s", ns, n * BLOCK / ns, ""); }
     printf("\n");
     fflush(stdout);
+#ifdef __APPLE__
+    const std::vector<Way> ways = {
+        {ONE, NONE, 0, 0, "no hints"}, {ONE, NONE, 0, 0, "no hints, a load 1 page ahead", 4}, {ONE, NONE, 0, 0, "no hints, a load 2 pages ahead", 8},
+        {ONE, SECOND, 8, 0, "8 ahead, second level (the engine)"}, {ONE, SECOND, 8, 0, "the same, a load 1 page ahead", 4}, {ONE, SECOND, 8, 0, "the same, a load 2 pages ahead", 8},
+        {ONE, SECOND, 8, 0, "the same, a load 3 pages ahead", 12}, {ONE, SECOND, 4, 0, "4 ahead, second level, a load at 2 pages", 8}, {ONE, SECOND, 16, 0, "16 ahead, second level, a load at 1 page", 4},
+        {ONE, SECOND, 16, 0, "16 ahead, second level, a load at 5 pages", 20}, {ONE, TWICE, 1, 8, "8 ahead and again 1 ahead, a load at 1 page", 4}, {ONE, NOT_AGAIN, 2, 0, "2 ahead, not needed again, a load at 1 page", 4},
+        {AS_USED, NONE, 0, 0, "order of use, no hints, a load at 1 page", 4}, {AS_USED, SECOND, 8, 0, "order of use, 8 ahead, second level"}, {AS_USED, SECOND, 8, 0, "the same, a load 1 page ahead", 4}};
+#else
     const std::vector<Way> ways = {
         {MANY, NONE, 0, 0, "16 streams, no hints"}, {MANY, AT_ONCE, 3, 0, "16 streams, all at once, 3 blocks ahead"}, {MANY, SPREAD, 2, 0, "16 streams, spread, 2 blocks ahead"},
         {ONE, NONE, 0, 0, "one stream, no hints"}, {ONE, AT_ONCE, 3, 0, "one stream, all at once, 3 ahead"}, {ONE, SPREAD, 1, 0, "one stream, spread, 1 ahead"}, {ONE, SPREAD, 2, 0, "one stream, spread, 2 ahead"},
@@ -229,6 +250,7 @@ int main() {
         {ONE, TWICE, 2, 16, "one stream, 16 ahead and again 2 ahead"},
         {AS_USED, NONE, 0, 0, "order of use, no hints"}, {AS_USED, SPREAD, 2, 0, "order of use, spread, 2 ahead"}, {AS_USED, SPREAD, 4, 0, "order of use, spread, 4 ahead"},
         {AS_USED, NOT_AGAIN, 2, 0, "order of use, 2 ahead, not needed again"}};
+#endif
     std::vector<std::vector<double>> best(ways.size(), std::vector<double>(threads.size() * 3, 1e9));
     for (int round = 0; round < 4; round++) for (size_t w = 0; w < ways.size(); w++) for (size_t i = 0; i < threads.size(); i++) for (int m = 0; m < 3; m++) {
         double &x = best[w][3 * i + m];
@@ -238,6 +260,7 @@ int main() {
         int k = 0;
         line(ways[w].name, [&](int, int) { return best[w][k++]; });
     }
+    line("computing alone again", [&](int n, int m) { return together(n, [&](int t) { return workers[t]->time(m, 8, alone, .05); }); });
     uint64_t seen = 0;
     for (const auto &w : workers) seen += w->seen;
     return seen == 1;                                                             // so that the compiler has to read

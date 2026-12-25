@@ -224,10 +224,10 @@ template <int N, bool A_FIRST> static __attribute__((noinline)) void six(int32_t
     SOFT_ROW(0) SOFT_ROW(1) SOFT_ROW(2) SOFT_ROW(3) SOFT_ROW(4) SOFT_ROW(5)
 #undef SOFT_ROW
 }
-template <bool SIGNED_A, bool SIGNED_W> static __attribute__((noinline)) void bytes(int c, int a, int w) {
+template <bool SIGNED_A, bool SIGNED_W, bool LOW_A = false> static __attribute__((noinline)) void bytes(int c, int a, int w) {      // LOW_A: a may hold -128, whose sign cannot be changed
     static_assert(SIGNED_A || SIGNED_W, "");
     // VPDPBUSD wants one factor of either kind, the way without it two signed ones: 128 goes to the unsigned side or away from it.
-    enum { LIFT_A = VNNI ? SIGNED_A && SIGNED_W : !SIGNED_A, LIFT_W = !VNNI && !SIGNED_W, A_FIRST = VNNI ? SIGNED_W : !SIGNED_A }; const __m512i top = _mm512_set1_epi8(-128), one = _mm512_set1_epi8(1);
+    enum { LIFT_A = VNNI ? SIGNED_A && SIGNED_W : !SIGNED_A, LIFT_W = !VNNI && !SIGNED_W, A_FIRST = VNNI ? SIGNED_W : !SIGNED_A || LOW_A }; const __m512i top = _mm512_set1_epi8(-128), one = _mm512_set1_epi8(1);
     Tile &C = tiles[c]; const Tile &A = tiles[a], &W = tiles[w]; const uint8_t *p = A.at, *q = W.at; size_t p_stride = A.stride, q_stride = W.stride; alignas(64) uint8_t lifted[16][64];
     if (C.at != C.own[0]) { for (int m = 0; m < 16; m++) _mm512_store_si512(C.own[m], C.row(m)); C.mine(); }
     __m512i less = _mm512_setzero_si512(); alignas(64) int32_t more[16];          // 128 times the sums over w for every column, or over a for every row
@@ -307,7 +307,19 @@ static __attribute__((noinline)) void floats(int c, int a, int w) {
 #define _tile_dpbf16ps(c, a, w) soft::floats(c, a, w)
 #endif
 
+// _tile_dpbssd for an A that may hold -128 and a W that does not.
+#if defined(__AMX_TILE__) || defined(__AVX512F__) || defined(__AVXVNNI__) || defined(__aarch64__)
+#define TILE_DPBSSD_LOW(c, a, w) _tile_dpbssd(c, a, w)
+#else
+#define TILE_DPBSSD_LOW(c, a, w) soft::bytes<true, true, true>(c, a, w)
+#endif
+
 // The same instructions with tile numbers as template arguments. The compiler has to know that tiles read and write memory.
+//
+// tile_free, TILE_FREE: nobody needs the numbers of this tile any more. The kernels say so right after the last product with a tile, and they load a tile no sooner than just before
+// its first one. On a computer in the cloud a stranger often uses the other half of a core. Then this half seems to have places for the contents of few tiles only, and a tile set to
+// zero takes none. With tiles loaded one or two products ahead, as is best on a quiet core by up to 1.5%, and kept until the next load, a double block read for 96 positions took
+// 1,340 to 1,720 ns there, this way 930 to 1,150; on a quiet core 600 to 610. (Found with ../../ternary/checks/tiles.cpp.)
 #ifdef __AMX_TILE__
 template <int T> TILES_AI void tile_load(const void *p, size_t stride) { __asm__ volatile("tileloadd (%0,%1,1), %%tmm%c2" : : "r"(p), "r"(stride), "i"(T) : "memory"); }
 template <int T> TILES_AI void tile_stream(const void *p) { __asm__ volatile("tileloaddt1 (%0,%1,1), %%tmm%c2" : : "r"(p), "r"((size_t)64), "i"(T) : "memory"); }      // leaves no copy in the first-level cache
@@ -315,6 +327,8 @@ template <int C, int A, int W> TILES_AI void tile_product() { __asm__ volatile("
 template <int C, int A, int W> TILES_AI void tile_product_signed() { __asm__ volatile("tdpbssd %%tmm%c2, %%tmm%c1, %%tmm%c0" : : "i"(C), "i"(A), "i"(W)); }  // C += A (int8) * W (int8)
 template <int T> TILES_AI void tile_zero() { __asm__ volatile("tilezero %%tmm%c0" : : "i"(T)); }
 template <int T> TILES_AI void tile_out(void *p) { __asm__ volatile("tilestored %%tmm%c2, (%0,%1,1)" : : "r"(p), "r"((size_t)64), "i"(T) : "memory"); tile_zero<T>(); }
+#define TILE_FREE(t) _tile_zero(t)
+template <int T> TILES_AI void tile_free() { tile_zero<T>(); }
 #else
 template <int T> TILES_AI void tile_load(const void *p, size_t stride) { soft::load(T, p, stride); }
 template <int T> TILES_AI void tile_stream(const void *p) { soft::load(T, p, 64); }
@@ -322,6 +336,8 @@ template <int C, int A, int W> TILES_AI void tile_product() { soft::bytes<true, 
 template <int C, int A, int W> TILES_AI void tile_product_signed() { soft::bytes<true, true>(C, A, W); }
 template <int T> TILES_AI void tile_zero() { soft::zero(T); }
 template <int T> TILES_AI void tile_out(void *p) { soft::store(T, p, 64); soft::zero(T); }
+#define TILE_FREE(t) ((void)0)
+template <int T> TILES_AI void tile_free() {}
 #endif
 // C += A (int8) * W (0 .. 15). SMALL_IS_FASTER: on processors without an instruction for four products of an unsigned and a signed byte, and on
 // all of ARM, because PACKED's bytes cannot be multiplied as they lie in memory there (TURN in codes.h).

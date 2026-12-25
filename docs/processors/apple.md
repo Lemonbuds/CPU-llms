@@ -4,7 +4,7 @@ M1 and later. Two ways: the engines of this repository, or llama.cpp with our pa
 
 ## The engines
 
-`engines/glimmer` (4-bit weights, 24 GB of memory or more) and `engines/ternary` for Qwen 3.8 (16 GB) build with Apple's clang. Their `setup.py` knows macOS.
+`engines/glimmer` (4-bit weights with 24 GB of memory or more, or Lemon Drop) and `engines/ternary` for Qwen 3.8 (16 GB) build with Apple's clang. Their `setup.py` knows macOS.
 
 **Qwen 3.8 27B in three values** ran as a whole on an M1 Max, 8 threads, beside other programs, with [`checks/speed.py`](../../engines/ternary/checks/speed.py). It needed 7.9 GB of memory and wrote the same words as the server without AMX:
 
@@ -25,24 +25,24 @@ Since then the engine searches a long document in a way of its own on Apple's pr
 Reading with one or two threads is 1.37 times as fast as before (all weights for 512 tokens, one thread: 20.1 instead of 27.6 seconds), and the same with eight. This last change ran on the Mac as a kernel and in the emulator as a whole engine.
 We also tried Apple's matrix unit for writing, together with the cores and with separate roles. At most 15% could be won, in passes of four and more words, so it is not built in ([notes](../../engines/ternary/README.md), [logs](../../results/runs/)).
 
-**Glimmer with Meta's 4-bit weights has run as a whole twice**, on an M1 Max with 32 GB, 8 threads and other programs open. In the second run all weights were in memory (15.0 GB). Its speed depended on whether macOS had memory to spare:
+**Glimmer has run as a whole**, with Meta's 4-bit weights in several versions of the engine and with Lemon Drop in two, on an M1 Max with 8 threads and other programs open. What decides is the memory that those leave. Tokens a second, without the time for reading the question:
 
-| Second run, prompts and reasoning included | Tokens/s | Replies |
-|---|---:|---:|
-| Code, short context, memory to spare | **13.8 and 14.3** (14.6 and 16.7 without the prompt) | 2 |
-| English prose, short context, sampled, memory to spare | **5.9 and 8.1** | 2 |
-| Code and prose, short context, while macOS moved memory for other programs | 1.8 and 3.3 | 2 |
-| A scene, after 16,182 tokens, while macOS moved memory | 1.1 (first run: 4.9) | 1 |
-| Reading 16,157 tokens | 30 (first run: 37) | |
+| Run | Code | English prose, sampled | After a document of 16,157 tokens |
+|---|---:|---:|---:|
+| Meta's 4-bit weights, all 15.0 GB in memory, memory to spare | **14.6 and 16.7** | **6.0 and 8.6** | |
+| the same run, while macOS moved memory for other programs | 1.9 | 3.3 | prose 1.1, code 1.1 |
+| a later version with 3.5 to 5.7 GB of them read from the disk in every pass | 6.4 | 2.8 | prose 2.3, code 5.7 |
+| Lemon Drop, 13 GB, first run | **20.2** | 2.5 | story 1.4, code 2.6 |
+| Lemon Drop, second run, a later version | 9.8 | 4.6 | story 1.7, code 3.5 |
 
-In the first run a part of the weights came from the disk in every pass: 4.0 to 7.0 tokens/s with a short context. These are few replies, so take them as an order of magnitude. In both runs, two questions behind the document waited 7 to 10 minutes for their first word,
-because the engine read the document again. This is repaired in the engine here now: it goes back to the end of the document and reads only the question. The repair was tested on the server, and the runs on the Mac have not been repeated with it. Setup took 15.5 minutes with one command.
+These are few replies, so take them as an order of magnitude. A text is read at 29 to 39 tokens a second. In most of these runs the engine gave up memory that then helped nobody, or gave up too much: two faults of ours, which are repaired in the version here. The repairs are tested by themselves and in simulations; no whole model has run with all of them on a Mac yet.
+If a Mac has less free memory than the weights need, the engine now reads the rest from the disk in every pass and says so. On a Mac with 16 GB and other programs open, before that, Lemon Drop wrote 0.4 tokens a second. So close other programs, or take Qwen 3.8 there. `--take`, `--hold` and `--fading` choose who gets the memory ([notes](../../engines/glimmer/README.md)). Setup took 15.5 minutes with one command.
 
 Passes were timed with models of the right size and made-up weights, on an M1 Max with 8 threads and other programs running. The checksums equal those of the server.
 
 | Milliseconds a pass | 1 position | 4 | 8 | 16 | Reading |
 |---|---:|---:|---:|---:|---:|
-| Glimmer, 4-bit weights, after 131,072 tokens, 52 layers | 191 | 360 | 573 | 984 | 4,763 for 96 positions |
+| Glimmer, 4-bit weights, after 131,072 tokens, 52 layers | 151 | 197 | 339 | 630 | 2,824 for 96 positions |
 | Qwen 3.8, ternary, short context | 89 | 166 | 288 | 796 | 54 tokens/s |
 
 A pass gives between one token and all of its positions, depending on how many guesses are right. 

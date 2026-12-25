@@ -16,6 +16,26 @@ Tasks in a language other than English are called `second-language`. Times are r
 | `lemon-drop-127k-questions` | greedy | 27 | 4,334 | 312 | 13.88 | 26 of 26 |
 | `lemon-drop-127k-free` | greedy | 3 | 3,314 | 376 | 8.82 |  |
 | `lemon-drop-127k-sampled` | sample | 6 | 4,254 | 482 | 8.83 |  |
+| `fourth-set-131k-tasks` | greedy | 40 | 18,327 | 1,473 | 12.45 | 18 of 19 |
+| `fourth-set-131k-questions` | greedy | 29 | 4,033 | 298 | 13.55 | 28 of 28 |
+| `fourth-set-131k-free` | greedy | 3 | 4,953 | 633 | 7.82 |  |
+| `fourth-set-131k-sampled-1` | sample | 6 | 5,838 | 710 | 8.22 |  |
+| `fourth-set-131k-sampled-2` | sample | 6 | 5,838 | 644 | 9.07 |  |
+| `fourth-set-131k-questions-one-fact-changed` | greedy | 29 | 4,024 | 317 | 12.68 | 28 of 28 |
+| `fourth-set-131k-programs` | greedy | 8 | 8,293 | 554 | 14.97 |  |
+| `fourth-set-131k-tasks-at-once` | greedy | 19 | 2,431 | 123 | 19.77 | 19 of 19 |
+| `fourth-set-131k-questions-at-once` | greedy | 29 | 522 | 62 | 8.36 | 28 of 28 |
+| `fourth-set-131k-programs-at-once` | greedy | 8 | 5,308 | 254 | 20.89 |  |
+| `fourth-set-131k-sampled-at-once` | sample | 6 | 4,544 | 612 | 7.42 |  |
+| `fourth-set-131k-tasks-empty-thought` | greedy | 19 | 2,503 | 130 | 19.21 | 19 of 19 |
+| `fourth-set-131k-questions-empty-thought` | greedy | 29 | 859 | 73 | 11.73 | 28 of 28 |
+| `fourth-set-131k-programs-empty-thought` | greedy | 8 | 5,146 | 253 | 20.31 |  |
+| `glimmer-int4-131k-sampled-1` | sample | 6 | 5,965 | 1,113 | 5.36 |  |
+| `glimmer-int4-131k-sampled-2` | sample | 6 | 5,965 | 959 | 6.22 |  |
+| `fourth-set-short` | greedy | 40 | 19,671 | 1,281 | 15.36 | 17 of 19 |
+| `fourth-set-short` | sample | 40 | 18,177 | 1,191 | 15.27 | 17 of 19 |
+| `fourth-set-short-no-drafts` | greedy | 6 | 768 | 193 | 3.98 | 0 of 3 |
+| `glimmer-int4-short-sampled` | sample | 6 | 4,184 | 463 | 9.03 |  |
 | `lemon-drop-humaneval20` | greedy | 20 | 5,932 | 324 | 18.28 |  |
 | `bitnet-m1max-humaneval20` | greedy | 20 | 5,142 | 113 | 45.57 |  |
 | `qwen-coder-m1max-humaneval20` | greedy | 20 | 3,738 | 182 | 20.57 |  |
@@ -25,10 +45,13 @@ Tasks in a language other than English are called `second-language`. Times are r
 | `many-32-six-documents.log` | 32 requests, six such documents | 144 | 24,384 | 535 | 45.6 | |
 | `many-64-one-document.log` | 64 requests, one document | 252 | 43,549 | 853 | 51.1 | |
 
-- The `glimmer-` and `lemon-drop-127k-` runs are `.json` files: settings, weights in memory and from the disk, seconds of each part, then the replies. An entry of `rounds` is seconds since the start, new tokens, ms of the drafter, ms of the model.
+- The `glimmer-`, `lemon-drop-127k-` and `fourth-set-` runs are `.json` files: settings, weights in memory and from the disk, seconds of each part, then the replies. An entry of `rounds` is seconds since the start, new tokens, ms of the drafter, ms of the model.
 - [`replies.csv`](replies.csv) has all replies of all runs of one user in one table; the `humaneval20` runs are only there.
 - [`questions.csv`](questions.csv): every question of the public tests by its number, right or wrong, with the length of the reply. IFBench is counted here without the weights that turn 82.4 into 74.2.
 - One of the 27 questions about the document, `order`, has no automatic check, so its `right` is empty. We read the reply of the INT4 run by hand and found it right; Qwen's was wrong.
+- `fourth-set-*`: the fourth 3-bit rounding of Muse Glimmer 1.5 30B, with trellis codes ([how it is made](../../engines/glimmer/rounding/README.md)). [`fourth-set-quality.md`](fourth-set-quality.md) has the hidden tests of the eight programs and the distances from Meta's original. In the runs `at-once` and `empty-thought` the reply is made to begin without private reasoning.
+- The six replies of `fourth-set-short-no-drafts` were cut at 128 tokens each, so none is complete enough to be right.
+- `glimmer-m1max-*.log`: passes with made-up weights and single kernels on an M1 Max, old and new ways in turns; the [notes of the engine](../../engines/glimmer/README.md) say what each one showed.
 - `bitnet.txt`: the output of the BitNet comparison, medians of 20 runs.
 - Seconds include the reading of each prompt, but not the reading of the long document, which was done once before.
 
