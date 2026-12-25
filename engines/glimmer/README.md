@@ -70,6 +70,7 @@ Meta's INT4**, so its quality is measured by itself, always against the original
 | 8,704 tokens of bare text: prose, code, ten languages (this set − INT4: −17.2 ± 2.0) | **50.6** | 67.8 | 57.3 |
 | 5,827 tokens of replies that the model wrote | **32.8** | 40.5 | 43.4 |
 | 60 public conversations of [basalt-quality-v2](https://huggingface.co/datasets/jesdga/basalt-quality-v2) (−2.2 ± 2.7) | **69.0** | 71.0 | 94.8 |
+| The same conversations: words that the original wrote and was sure of (0.9 or more) and that get less than half of its odds, in 1,000 | **2.8** | 2.9 | 5.7 |
 | Size in memory, GB | **12.30** | 14.21 | 12.95 |
 
 The document of the runs is the older one with two more facts, 131,619 tokens. The set read it itself, in 1,447 seconds (91 tokens per second). Everything counts in the
@@ -110,6 +111,28 @@ So questions are answered in a quarter of the time and programs written in half 
 for ever, and at once the order of dependencies reports a cycle wrongly. In English prose nothing is gained, because the plan that the model makes for itself also makes the text easier to draft
 (2.9 tokens a round with it, 2.6 without). With reasoning stays the default.
 
+**How long to reason.** The system message names a strength of reasoning. Meta's own template has four of them: low is 8, medium 32, high 256 and xhigh, the default, 512. The runs
+above were made with 16. The same 8 programs with other strengths, sampled, short context, three times each up to 16 and once above it
+([results/runs](../../results/runs/fourth-set-effort.md)):
+
+| Strength | Tokens of a program before the answer and in it | Seconds until the answer begins, until it is complete | All hidden tests passed |
+|---|---:|---:|---:|
+| none, the answer at once | 0, 625 | 3, 27 | 16 of 24 |
+| 2 | 375, 574 | 32, 51 | 19 of 24 |
+| 8, low | 378, 579 | 31, 50 | 20 of 24 |
+| 16 | 692, 599 | 51, 70 | 22 of 24 |
+| 32, medium | 1,231, 617 | 85, 103 | 7 of 8 |
+| 256, high | 4,222, 615 | 290, 306 | 8 of 8 |
+
+One program shows what the reasoning is for: a cache with a time limit that several threads may use. Its easy version calls a function that waits for the lock which the
+caller already holds, and hangs for ever. That was the answer at once and with strength 2 in all six cases, with 8 in one of three and with 16 in none. Two of the other failures, with 8
+and with 16, are a slip of the pen: `import heap import` in place of `import heapq`. Meta's INT4 weights give this slip odds of 4% and 1.5% at the same places, this set 21% and 61%. It is not
+a general weakness: over 400 names of modules and functions of Python this set is as sure as INT4, and see the count of lost words above.
+
+19 short tasks with one answer that a program can check (mathematics, small functions, JSON, edits) need no more than strength 1: greedy they take 145 seconds with it and 306 with 16, and all 19
+are right both times. So for questions and small tasks a low strength or none is right on a processor, and for a program that has to work 16 or more. Meta's default was tried on two of
+the programs: 1.4 times the seconds of 256. The chat program takes 16 unless it is told otherwise.
+
 **Short contexts**, to compare with what others publish. The 40 tasks by themselves, one after the other, replies of up to 768 tokens:
 
 | | Tokens | Seconds | Tokens per second | Meta's INT4 in this engine |
@@ -124,9 +147,11 @@ for ever, and at once the order of dependencies reports a cycle wrongly. In Engl
 machine, in turns with this engine on ten prompts of HumanEval+, prompts included: 2.06 tokens per second with a drafter and 1.21 without, both with files of 3 bits that fit into this memory;
 this engine wrote 15.5 with its first 3-bit set ([the log](../../results/runs/README.md#glimmer-against-unchanged-llamacpp)). Meta's 4-bit file does not fit.
 
-**A sample of the document instead of all of it** (`Glimmer.sample`, off by default) shortens a round by about 19 ms. Its price on the whole model, measured at 6,000 places of the 40
+**A sample of the document instead of all of it** (`Glimmer.sample`) shortens a round by 12 to 19 ms, 4% to 6%. Its price on the whole model, measured at 6,000 places of the 40
 replies against a search that is exact in practice: the usual search is 0.58 away (KL x 1,000), the sample of 1,024 lots 0.94, one of 2,048 lots 0.74. That is small beside the 33 of the
-weights.
+weights. So the chat program uses it with 1,024 lots once a conversation has more than 16,384 tokens (`--sample 0` switches it off); the engine by itself and the runs of `bench/` do not, unless
+they are told to. A long document can be read this way, too (`long/prefill.py --sample 1024`). The set read the 131,619 tokens so and then answered the 29 questions so: 28 of 28 right, 14.4 tokens
+per second. A reading pass behind the whole document is 5% shorter with AMX, in turns; on an M1 Max it is 17%.
 
 ### The first set with 3 bits where they are enough
 
@@ -855,7 +880,7 @@ accepted tokens per pass.
 - `src/words.h`: the first look at the drafter's words, `src/test_words.cpp` its test, `src/make_draft_head.py` makes its matrix.
 - `src/calm.h`: barriers or stages with AMX, `src/sweep.h`: matrix products, `src/wide.h`: those of the 3-bit weights for more than 32 positions, `src/direct.h`: those for up to 16 positions on processors without AMX, `src/apple.h`: those of the 4-bit weights for more than 16 on Apple's matrix unit, `src/apple_tables.h`: the same for the 3-bit weights and the trellis codes. `src/tiles.h`: tile instructions, and what replaces them on processors without AMX. `src/avx2.h`: AVX-512 for processors with only AVX2. `src/neon.h`: the same for ARM, `src/names.inc` the names that both give, `src/system.h`: threads, files and pages on Linux and macOS, `src/stream.h`: weights read from the disk ahead of the pass, `src/test_stream.cpp` its test, `src/stages.h`: work that waits for no thread, `src/free_pass.h`: a pass of the target made of it, `src/give.h`: memory for other programs while the engine runs, `src/same.h`: sines, logarithms and powers with the same bits everywhere, `bench/test_same.cpp` its test. `src/engine.cpp`: the model, the drafter, loading, threads and a C interface.
   `src/glimmer.py`: draft trees, sampling and the generation loop. `src/test_kernels.cpp`: kernel tests.
-- `src/chat.py`: a conversation in the terminal, also about a long text that `long/prefill.py` has read before.
+- `src/chat.py`: a conversation in the terminal, also about a long text that `long/prefill.py` has read before. `/quick` makes it answer at once, `/think` with reasoning first.
 - `bench/tasks.py`, `run_tasks.py`, `grade.py`: the tasks, the timed run and the grading.
 - `bench/test_drafts.py`, `test_engine.py`: tests of the draft trees with the sampler and of the whole engine, the second on a model of four layers made by `small_model.py`.
 - `bench/draft_quality.py`: how many words does the drafter foresee, as the engine computes it? On recorded states, so a model of four layers is enough.
@@ -909,7 +934,7 @@ python small_model.py ~/glimmer ~/glimmer-4 && python test_engine.py ../src/libg
 python tasks.py --tokenizer tokenizer.json --gsm8k test.jsonl --out tasks.json     # test.jsonl of GSM8K; ../results/tasks.json has the 27 tasks without it
 python run_tasks.py --lib ../src/libglimmer.so --weights ~/glimmer --tasks tasks.json --out run.json --mode both
 python grade.py --tokenizer tokenizer.json --tasks tasks.json run.json --texts texts      # tokenizer.json of the model
-python ../src/chat.py --weights ~/glimmer --tokenizer tokenizer.json                                # talk to the model; tried on the small one so far
+python ../src/chat.py --weights ~/glimmer --tokenizer tokenizer.json                                # talk to the model
 ```
 
 The weights of these runs were written by this converter from a local copy of the published tensors, because the first download had used

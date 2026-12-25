@@ -32,6 +32,7 @@ Tasks in a language other than English are called `second-language`. Times are r
 | `fourth-set-131k-programs-empty-thought` | greedy | 8 | 5,146 | 253 | 20.31 |  |
 | `glimmer-int4-131k-sampled-1` | sample | 6 | 5,965 | 1,113 | 5.36 |  |
 | `glimmer-int4-131k-sampled-2` | sample | 6 | 5,965 | 959 | 6.22 |  |
+| `fourth-set-131k-questions-sampled-attention` | greedy | 29 | 4,132 | 288 | 14.37 | 28 of 28 |
 | `fourth-set-short` | greedy | 40 | 19,671 | 1,281 | 15.36 | 17 of 19 |
 | `fourth-set-short` | sample | 40 | 18,177 | 1,191 | 15.27 | 17 of 19 |
 | `fourth-set-short-no-drafts` | greedy | 6 | 768 | 193 | 3.98 | 0 of 3 |
@@ -49,7 +50,7 @@ Tasks in a language other than English are called `second-language`. Times are r
 - [`replies.csv`](replies.csv) has all replies of all runs of one user in one table; the `humaneval20` runs are only there.
 - [`questions.csv`](questions.csv): every question of the public tests by its number, right or wrong, with the length of the reply. IFBench is counted here without the weights that turn 82.4 into 74.2.
 - One of the 27 questions about the document, `order`, has no automatic check, so its `right` is empty. We read the reply of the INT4 run by hand and found it right; Qwen's was wrong.
-- `fourth-set-*`: the fourth 3-bit rounding of Muse Glimmer 1.5 30B, with trellis codes ([how it is made](../../engines/glimmer/rounding/README.md)). [`fourth-set-quality.md`](fourth-set-quality.md) has the hidden tests of the eight programs and the distances from Meta's original. In the runs `at-once` and `empty-thought` the reply is made to begin without private reasoning.
+- `fourth-set-*`: the fourth 3-bit rounding of Muse Glimmer 1.5 30B, with trellis codes ([how it is made](../../engines/glimmer/rounding/README.md)). [`fourth-set-quality.md`](fourth-set-quality.md) has the hidden tests of the eight programs and the distances from Meta's original. [`fourth-set-effort.md`](fourth-set-effort.md): what more or less private reasoning brings. In the runs `at-once` and `empty-thought` the reply is made to begin without private reasoning.
 - The six replies of `fourth-set-short-no-drafts` were cut at 128 tokens each, so none is complete enough to be right.
 - [`fourth-set-and-lemon-drop-in-turns.log`](fourth-set-and-lemon-drop-in-turns.log): the two 3-bit sets one after the other, three times. The fourth is not faster: a pass took 345 ms on average, 324 with Lemon Drop, with up to 30% between runs of the same set.
 - `glimmer-m1max-*.log`: passes with made-up weights and single kernels on an M1 Max, old and new ways in turns; the [notes of the engine](../../engines/glimmer/README.md) say what each one showed.
