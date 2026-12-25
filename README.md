@@ -27,6 +27,10 @@ On 4 virtual cores of a server processor (Xeon with AMX) with 16 GB of memory, o
 People read about five tokens a second. The rows were measured with different texts, so compare within a row and not between rows. Conditions and quality scores are in
 [docs/results.md](docs/results.md), raw logs of the runs in [results/runs](results/runs/).
 
+## Apple M3 research update
+
+[32K runs, CPU kernels and a Hebrew vocabulary diagnostic](results/glimmer-m3/) cover three Glimmer GGUFs on a 16 GiB M3. The earlier IQ2 optimization helped two files and slowed one. The newer compiler and draft shortlist have component tests only.
+
 ## Hebrew-focused GGUF preview
 
 [LemonGlimmer Hebrew 30B](models/lemon-glimmer-hebrew-30b/) is a separate CPU quantization of Meta’s Glimmer with Hebrew in the calibration set. The 10.74 GB [Standard](https://huggingface.co/Lemonbuds/LemonGlimmer-Hebrew-30B-GGUF/blob/main/LemonGlimmer-Hebrew-30B-Standard.gguf) file uses stock llama.cpp. The 10.46 GB [Split](https://huggingface.co/Lemonbuds/LemonGlimmer-Hebrew-30B-GGUF/blob/main/LemonGlimmer-Hebrew-30B-Split.gguf) file needs a patch. The long-context figures above apply only to the models and engines listed in the table.

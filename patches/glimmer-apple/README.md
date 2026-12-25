@@ -2,6 +2,8 @@
 
 Sources for llama.cpp b13550, to be built into its CPU library. They are here for reading and reuse: the scripts that patched and linked a private copy are not included, and we have not built them again from this directory.
 
+The [CPU Next experiments](cpu-next/) add a schedule selector, Arm kernels, numerical checks and a draft vocabulary mask. See the [measurements](../../results/glimmer-m3/) for the distinction between component timings and 32K model runs.
+
 | Directory | What | Measured on an M3, parts only |
 |---|---|---|
 | `kernel/` | Products with IQ2_S, IQ2_XXS, IQ3_S and IQ3_XXS weights that unpack once for all positions of a pass. `glimmer.cpp` is the first version, which `kernel.cpp` includes | 2.7 times with 3 positions, 1.1 with 1, 1.0 with 16; same bits |
