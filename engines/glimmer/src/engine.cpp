@@ -415,6 +415,15 @@ struct Step {
             shared += small;
         }
     }
+    // For more than 32 positions and a matrix with so many inputs that their activations do not stay in the second-level cache: the first half of a thread's sets is
+    // one piece, for which they come only once (wide.h). The other sets are pieces of their own, so that the threads still finish together.
+    void add_half(const Matrix &a, int ldy, int at = 0) {
+        const long all = a.strips(), n = (all + SET - 1) / SET; disk += a.disk >= 0;
+        for (int t = 0; t < T; t++) {
+            const long begin = n * t / T, end = n * (t + 1) / T, half = begin + (end - begin + 1) / 2;
+            for (long i = begin, next; i < end; i = next) next = std::max(half, i + 1), part[t].push_back({&a, (int)(i * SET), (int)(std::min(all, next * SET) - i * SET), at, ldy, -1});
+        }
+    }
 };
 struct Queue {
     enum { SHARED = 2 * T }; struct alignas(64) Range { std::atomic<uint64_t> r{0}; } q[T]; const Step *s = 0; std::atomic<int> done[SHARED];     // low half: next piece, high half: end
@@ -443,8 +452,8 @@ struct Stored {
     std::vector<uint32_t> table;                                                   // and then Weights::at is here, where a thread that comes late finds it whatever happens to the place
     std::vector<uint16_t> lengths;                                                 // of the records, for the matrix unit (apple.h)
 };
-// gu2 and d2, if a layer has them: the hidden units after those of gu, and the inputs after those of d. So units that matter more can have finer weights.
-struct Layer { Matrix q, g, k, v, o, gu, gu2, d, d2; Step in, gate, out, up, down; bool own_gate = false; const float *n1, *n2, *n3, *n4; bool local; KV kv[2]; far_::Cache far[2]; far_::Grid start[2]; };      // far: a global layer in a long context, in place of kv; start: its grids for a new context
+// down_wide: `down` for more than 32 positions. gu2 and d2, if a layer has them: the hidden units after those of gu, and the inputs after those of d. So units that matter more can have finer weights.
+struct Layer { Matrix q, g, k, v, o, gu, gu2, d, d2; Step in, gate, out, up, down, down_wide; bool own_gate = false; const float *n1, *n2, *n3, *n4; bool local; KV kv[2]; far_::Cache far[2]; far_::Grid start[2]; };      // far: a global layer in a long context, in place of kv; start: its grids for a new context
 struct DraftLayer { Matrix q, k, v, o, gu, d; Step kv_only, in, out, up, down, taps[2]; Matrix ca1, ca2, cm1, cm2; const float *n1, *n2, *qn, *kn, *ba, *bm; KV kv[8]; };
 
 #ifdef TIMED
@@ -795,7 +804,7 @@ struct Engine {                                                                 
             tick(t, 4); bar(t, a.out); tick(t, 3);
             products(t, O, M, Y); tick(t, 5); bar(t); tick(t, 3);
             squares_part(t, 1, Y, M); bar(t); add_normed(t, Y, M, a.n2, 1e-8f, 1, 0); bar(t); norm_quant(t, X, M, a.n3, 1, 1e-5f, A.for_(a.gu.w), 0); bar(t, a.up); tick(t, 1);
-            swiglu(t, A, M, W.for_(a.d.w)); tick(t, 6); bar(t, a.down); tick(t, 3);
+            swiglu(t, A, M, W.for_(a.d.w)); tick(t, 6); bar(t, M > 32 ? a.down_wide : a.down); tick(t, 3);
             products(t, W, M, Y); tick(t, 7); bar(t); tick(t, 3);
             if (a.d2.w.q) for (int m = 0; m < M; m++) for (int i = g0(t, DG) * 256; i < g0(t + 1, DG) * 256; i += 16) { float *y = Y + (size_t)m * D + i; _mm512_storeu_ps(y, _mm512_add_ps(_mm512_loadu_ps(y), _mm512_loadu_ps(y + (size_t)MAX_POS * D))); }
             squares_part(t, 1, Y, M); bar(t); add_normed(t, Y, M, a.n4, 1e-8f, 1, 0); bar(t); tick(t, 1);
@@ -1116,7 +1125,7 @@ struct Engine {                                                                 
         for (int l = 0; l < layers; l++) { Layer &a = L[l]; const std::string p = "L" + std::to_string(l) + "."; a.q = m(p + "q"); a.g = m(p + "g"); a.k = m(p + "k"); a.v = m(p + "v"); a.o = m(p + "o"); a.gu = m(p + "gu"); a.d = m(p + "d");
             if (mat.count(p + "gu2")) a.gu2 = m(p + "gu2");
             if (mat.count(p + "d2")) a.d2 = m(p + "d2"), a.d2.from = a.d.n_in / 256;
-            for (Step *s : {&a.in, &a.gate, &a.out, &a.up, &a.down}) *s = Step(); }
+            for (Step *s : {&a.in, &a.gate, &a.out, &a.up, &a.down, &a.down_wide}) *s = Step(); }
         last_kv = Step();
         for (Layer &a : L) {
             for (const Matrix *x : {&a.g, &a.k, &a.v}) alike(a.q, *x);
@@ -1126,6 +1135,7 @@ struct Engine {                                                                 
             a.out.add(a.o, 8, 0, D);
             if (!a.gu2.w.q) a.up.add(a.gu, 32, 2, 512); else a.up.add(a.gu, 32, 0, 512), a.up.add(a.gu2, 32, 2, 512, a.gu.n_out / 2);
             a.down.add(a.d, 8, 0, D); if (a.d2.w.q) a.down.add(a.d2, 8, 0, D, MAX_POS * D);
+            a.down_wide.add_half(a.d, D); if (a.d2.w.q) a.down_wide.add_half(a.d2, D, MAX_POS * D);
         }
         // Not if a matrix after them comes from the disk: its reader counts on every pass to use it.
         { Layer &a = L.back(); last_kv.add(a.k, 8, 0, 8704, 8192); last_kv.add(a.v, 8, 0, 8704, 8448); cut_last = !(a.in.disk || a.gate.disk || a.out.disk || a.up.disk || a.down.disk); }
