@@ -51,6 +51,7 @@ Tasks in a language other than English are called `second-language`. Times are r
 - One of the 27 questions about the document, `order`, has no automatic check, so its `right` is empty. We read the reply of the INT4 run by hand and found it right; Qwen's was wrong.
 - `fourth-set-*`: the fourth 3-bit rounding of Muse Glimmer 1.5 30B, with trellis codes ([how it is made](../../engines/glimmer/rounding/README.md)). [`fourth-set-quality.md`](fourth-set-quality.md) has the hidden tests of the eight programs and the distances from Meta's original. In the runs `at-once` and `empty-thought` the reply is made to begin without private reasoning.
 - The six replies of `fourth-set-short-no-drafts` were cut at 128 tokens each, so none is complete enough to be right.
+- [`fourth-set-and-lemon-drop-in-turns.log`](fourth-set-and-lemon-drop-in-turns.log): the two 3-bit sets one after the other, three times. The fourth is not faster: a pass took 345 ms on average, 324 with Lemon Drop, with up to 30% between runs of the same set.
 - `glimmer-m1max-*.log`: passes with made-up weights and single kernels on an M1 Max, old and new ways in turns; the [notes of the engine](../../engines/glimmer/README.md) say what each one showed.
 - `bitnet.txt`: the output of the BitNet comparison, medians of 20 runs.
 - Seconds include the reading of each prompt, but not the reading of the long document, which was done once before.

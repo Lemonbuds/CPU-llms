@@ -15,30 +15,30 @@ sqlite-orders     code  think  395 tok, answer  599 tok | answer starts   30.9 s
 dependency-order  code  think  341 tok, answer  447 tok | answer starts   36.8 s, complete   61.8 s | ended | 13 of 13 checks pass
 ```
 
-## Eight programs, answered at once
+## Eight programs, answered at once (9 tokens of every reply are the beginning that it was given)
 
 ```
-cli-parser        code  think    8 tok, answer  348 tok | answer starts    3.1 s, complete   18.5 s | ended | 14 of 14 checks pass 
-trimmed-mean      code  think    8 tok, answer  494 tok | answer starts    2.9 s, complete   29.3 s | ended | 18 of 18 checks pass 
+cli-parser        code  think    8 tok, answer  348 tok | answer starts    3.1 s, complete   18.5 s | ended | 14 of 14 checks pass
+trimmed-mean      code  think    8 tok, answer  494 tok | answer starts    2.9 s, complete   29.3 s | ended | 18 of 18 checks pass
 ttl-cache         code  think    8 tok, answer  933 tok | answer starts    4.0 s, complete   56.9 s | ended | 0 of ? checks pass FAIL timeout | 120 s
-log-report        code  think    8 tok, answer  563 tok | answer starts    4.0 s, complete   28.7 s | ended | 13 of 13 checks pass 
-calculator        code  think    8 tok, answer 1289 tok | answer starts    3.0 s, complete   44.3 s | ended | 40 of 40 checks pass 
-fix-bugs          code  think    8 tok, answer  388 tok | answer starts    5.7 s, complete   19.1 s | ended | 21 of 21 checks pass 
-sqlite-orders     code  think    8 tok, answer  614 tok | answer starts    3.6 s, complete   21.1 s | ended | 14 of 14 checks pass 
+log-report        code  think    8 tok, answer  563 tok | answer starts    4.0 s, complete   28.7 s | ended | 13 of 13 checks pass
+calculator        code  think    8 tok, answer 1289 tok | answer starts    3.0 s, complete   44.3 s | ended | 40 of 40 checks pass
+fix-bugs          code  think    8 tok, answer  388 tok | answer starts    5.7 s, complete   19.1 s | ended | 21 of 21 checks pass
+sqlite-orders     code  think    8 tok, answer  614 tok | answer starts    3.6 s, complete   21.1 s | ended | 14 of 14 checks pass
 dependency-order  code  think    8 tok, answer  687 tok | answer starts    3.0 s, complete   36.3 s | ended | 12 of 13 checks pass FAIL cycle 3 | AssertionError ['a', 'c', 'b', 'a']
 ```
 
-## Eight programs, after an empty thought
+## Eight programs, after an empty thought (9 tokens of every reply are its given beginning)
 
 ```
-cli-parser        code  think    8 tok, answer  369 tok | answer starts    2.9 s, complete   19.7 s | ended | 14 of 14 checks pass 
-trimmed-mean      code  think    8 tok, answer  442 tok | answer starts    3.3 s, complete   23.5 s | ended | 18 of 18 checks pass 
+cli-parser        code  think    8 tok, answer  369 tok | answer starts    2.9 s, complete   19.7 s | ended | 14 of 14 checks pass
+trimmed-mean      code  think    8 tok, answer  442 tok | answer starts    3.3 s, complete   23.5 s | ended | 18 of 18 checks pass
 ttl-cache         code  think    8 tok, answer  753 tok | answer starts    3.5 s, complete   41.3 s | ended | 0 of ? checks pass FAIL timeout | 120 s
-log-report        code  think    8 tok, answer  607 tok | answer starts    4.9 s, complete   34.1 s | ended | 13 of 13 checks pass 
-calculator        code  think    8 tok, answer 1294 tok | answer starts    3.3 s, complete   48.2 s | ended | 40 of 40 checks pass 
-fix-bugs          code  think    8 tok, answer  388 tok | answer starts    7.3 s, complete   21.9 s | ended | 21 of 21 checks pass 
-sqlite-orders     code  think    8 tok, answer  605 tok | answer starts    4.1 s, complete   24.0 s | ended | 14 of 14 checks pass 
-dependency-order  code  think    8 tok, answer  696 tok | answer starts    3.4 s, complete   40.8 s | ended | 13 of 13 checks pass 
+log-report        code  think    8 tok, answer  607 tok | answer starts    4.9 s, complete   34.1 s | ended | 13 of 13 checks pass
+calculator        code  think    8 tok, answer 1294 tok | answer starts    3.3 s, complete   48.2 s | ended | 40 of 40 checks pass
+fix-bugs          code  think    8 tok, answer  388 tok | answer starts    7.3 s, complete   21.9 s | ended | 21 of 21 checks pass
+sqlite-orders     code  think    8 tok, answer  605 tok | answer starts    4.1 s, complete   24.0 s | ended | 14 of 14 checks pass
+dependency-order  code  think    8 tok, answer  696 tok | answer starts    3.4 s, complete   40.8 s | ended | 13 of 13 checks pass
 ```
 
 ## Reading the document with this set
