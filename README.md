@@ -26,4 +26,17 @@ The [Lemonbuds collection](https://huggingface.co/Lemonbuds) is hosted on Huggin
 
 [All model cards](models/) · [Apple M3 benchmark summaries](results/lemoncake-charts/)
 
+## Qwen4 35B-A3B on a Mac, CPU or Metal
+
+The fastest way that we found to serve [Qwen4 35B-A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) with stock llama.cpp on an Apple M4 Pro with 48 GB. Most people want the quickest replies, whichever part of the chip makes them, so both are measured.
+
+| Runtime | File | Settings | Code, tokens/s | Prose, tokens/s |
+| --- | --- | --- | ---: | ---: |
+| Metal | UD-IQ2_XS | MTP 2 + ngram-mod | **75** | 50 |
+| Metal | UD-Q4_K_M | MTP 2 + ngram-mod | 64 | 46 |
+| CPU | UD-IQ2_XS | MTP 2 + ngram-mod, 8 threads | 19 | 17 |
+| CPU | UD-Q4_K_M | no drafting, 10 threads | 7 | 6 |
+
+Metal is about four times as fast. Commands, all settings, long prompts and several users: [results/qwen4-35b-a3b-m4pro](results/qwen4-35b-a3b-m4pro/).
+
 The [Apache 2.0 license](LICENSE) covers this catalog. The model cards specify the terms for the weights.
